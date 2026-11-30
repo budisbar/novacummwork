@@ -343,15 +343,6 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
                 ) : (
                   <span className="font-semibold text-amber-400">Tap to Vote</span>
                 )}
-                {remainingSec !== null && (
-                  <span
-                    className={`font-mono font-bold ${
-                      remainingSec <= 5 ? 'text-rose-400' : 'text-slate-300'
-                    }`}
-                  >
-                    · {remainingSec}s
-                  </span>
-                )}
               </div>
               <h1 className="font-display text-2xl font-semibold text-white">
                 {(node as StoryScene).promptQuestion}

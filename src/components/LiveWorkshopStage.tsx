@@ -143,7 +143,13 @@ export function LiveWorkshopStage({
         playSoftClick(muted);
         onNextScene();
       } else if (room.phase === 'voting') {
-        if (event.key === '1') {
+        if (event.key === 'Enter' || event.key === ' ') {
+          if (room.totalVotes > 0) {
+            event.preventDefault();
+            playSoftClick(muted);
+            onCloseVoting();
+          }
+        } else if (event.key === '1') {
           event.preventDefault();
           onManualChoose('option1');
         } else if (event.key === '2') {
@@ -384,28 +390,10 @@ export function LiveWorkshopStage({
           </div>
 
           <div className="flex items-center gap-3 font-mono text-xs font-semibold tabular-nums">
-            <span className="text-slate-400">{room.totalVotes} votes</span>
-            {room.votingEndsAt && (
-              <span
-                className={`inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 ${
-                  remainingSec <= 5 ? 'text-rose-400' : 'text-amber-300'
-                }`}
-              >
-                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                {remainingSec}s
-              </span>
-            )}
+            <span className="rounded-lg bg-white/10 px-3 py-1 text-amber-300">
+              {room.totalVotes} / {room.audienceCount} voted
+            </span>
           </div>
-        </div>
-
-        {/* Countdown Progress Bar */}
-        <div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className={`h-full transition-[width] duration-200 ${
-              remainingSec <= 5 && room.votingEndsAt ? 'bg-rose-400' : 'bg-amber-400'
-            }`}
-            style={{ width: `${room.votingEndsAt ? timerPct : 100}%` }}
-          />
         </div>
 
         {/* Clean Two Choice Cards (Bold titles, live avatar bubbles, minimal text) */}
@@ -495,30 +483,22 @@ export function LiveWorkshopStage({
           })}
         </div>
 
-        {/* Minimal Timer Action */}
-        <div className="mt-3 flex items-center justify-end gap-2">
+        {/* Presenter Manual Close Voting Control */}
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <span className="font-mono text-xs text-slate-400">
+            Press Space/Enter to lock majority vote (or click 1 or 2)
+          </span>
           <button
             type="button"
+            disabled={room.totalVotes === 0}
             onClick={() => {
               playSoftClick(muted);
-              onExtendVoting();
+              onCloseVoting();
             }}
-            className="rounded-lg border border-white/15 bg-[#171A21] px-3 py-1 text-xs font-medium text-slate-300 hover:bg-[#222733]"
+            className="rounded-xl bg-amber-400 px-5 py-2 text-xs font-bold text-[#111318] shadow-md transition-transform hover:scale-105 hover:bg-amber-300 disabled:opacity-40"
           >
-            +10s
+            Finish Voting ({room.totalVotes} in)
           </button>
-          {room.totalVotes > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                playSoftClick(muted);
-                onCloseVoting();
-              }}
-              className="rounded-lg bg-amber-400 px-3.5 py-1 text-xs font-bold text-[#111318] hover:bg-amber-300"
-            >
-              Lock Vote
-            </button>
-          )}
         </div>
       </div>
     ) : room.phase === 'consequence' && winningChoice && room.lastResolution ? (

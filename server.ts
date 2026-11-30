@@ -282,21 +282,16 @@ function resolveVotingByMajority(
   }
 }
 
-function openVoting(room: WorkshopRoom, durationSec = DEFAULT_VOTING_SECONDS): void {
+function openVoting(room: WorkshopRoom): void {
   const node = STORY_NODES[room.currentNodeId];
   if (!node || node.type !== 'scene') return;
 
   clearVoteTimer(room);
-  const safeDuration = Math.max(5, Math.min(60, Math.round(durationSec)));
   room.votes.clear();
   room.lastResolution = null;
   room.phase = 'voting';
-  room.votingDurationSec = safeDuration;
-  room.votingEndsAt = Date.now() + safeDuration * 1000;
-
-  room.voteTimer = setTimeout(() => {
-    resolveVotingByMajority(room, undefined, true);
-  }, safeDuration * 1000);
+  room.votingDurationSec = 0;
+  room.votingEndsAt = null;
 
   broadcastRoom(room);
 }
@@ -409,7 +404,7 @@ function handleClientMessage(client: ClientMeta, raw: string): void {
     }
     case 'host:open_voting': {
       if (room.phase === 'watching') {
-        openVoting(room, msg.durationSec ?? DEFAULT_VOTING_SECONDS);
+        openVoting(room);
       }
       break;
     }
