@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Sparkles, Users } from 'lucide-react';
+import { Check, Sparkles, Users } from 'lucide-react';
 import {
   STORY_NODES,
   StoryEnding,
   StoryScene,
   WELLBEING_PLEDGES,
-  getEnergyStatus,
-  getStandingStatus,
+  getPromotionStatus,
   getStressStatus,
 } from '../data/storyData';
 import { WORKSHOP_AVATARS, getAvatarById } from '../data/avatars';
@@ -18,12 +17,15 @@ interface AudienceViewProps {
   onExitToHost: () => void;
 }
 
+function formatDelta(val: number): string {
+  return val > 0 ? `+${val}%` : `${val}%`;
+}
+
 export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProps) {
   const [activeCode, setActiveCode] = useState<string | null>(
     initialRoomCode ? initialRoomCode.toUpperCase() : null,
   );
   const [codeInput, setCodeInput] = useState<string>(initialRoomCode?.toUpperCase() || '');
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [voteAlertFlash, setVoteAlertFlash] = useState<boolean>(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState<boolean>(false);
   const prevPhaseRef = useRef<string | null>(null);
@@ -32,12 +34,6 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
     activeCode,
     'audience',
   );
-
-  useEffect(() => {
-    if (!room || room.phase !== 'voting' || !room.votingEndsAt) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 250);
-    return () => window.clearInterval(id);
-  }, [room]);
 
   // Vibrate phone & flash border the instant voting or final pledge opens!
   useEffect(() => {
@@ -130,10 +126,6 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
   }
 
   const node = STORY_NODES[room.currentNodeId];
-  const remainingSec = room.votingEndsAt
-    ? Math.max(0, Math.ceil((room.votingEndsAt - nowMs) / 1000))
-    : null;
-
   const pct1 = room.totalVotes > 0 ? Math.round((room.votes.option1 / room.totalVotes) * 100) : 0;
   const pct2 = room.totalVotes > 0 ? 100 - pct1 : 0;
   const totalPledges = room.totalPledges || 0;
@@ -167,7 +159,7 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
         </div>
       </header>
 
-      {/* Slide-Down 25-Avatar Picker Modal (Available Anytime) */}
+      {/* Slide-Down 25-Avatar Picker Modal */}
       {avatarModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
@@ -227,43 +219,33 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
       )}
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-6">
-        {/* Compact 3-Stat Pill Bar */}
+        {/* Compact 2-Bar Pill Strip: Stress & Promotion chances */}
         {room.phase !== 'lobby' && (
-          <div className="mb-5 grid grid-cols-3 gap-2 rounded-2xl border border-white/10 bg-[#171A21] p-2 text-center text-[11px]">
-            <div className="rounded-xl bg-[#111318] py-1.5">
-              <p className="text-slate-400">Energy</p>
-              <p
-                className={`font-mono text-sm font-bold ${
-                  getEnergyStatus(room.stats.energy).colorClass
-                }`}
-              >
-                {room.stats.energy}%
-              </p>
-            </div>
-            <div className="rounded-xl bg-[#111318] py-1.5">
+          <div className="mb-5 grid grid-cols-2 gap-2.5 rounded-2xl border border-white/10 bg-[#171A21] p-2.5 text-center text-xs">
+            <div className="rounded-xl bg-[#111318] py-2">
               <p className="text-slate-400">Stress</p>
               <p
-                className={`font-mono text-sm font-bold ${
+                className={`font-mono text-base font-bold ${
                   getStressStatus(room.stats.stress).colorClass
                 }`}
               >
                 {room.stats.stress}%
               </p>
             </div>
-            <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 py-1.5">
-              <p className="font-semibold text-amber-300">⚡ Efficiency</p>
+            <div className="rounded-xl bg-[#111318] py-2">
+              <p className="text-slate-400">Promotion chances</p>
               <p
-                className={`font-mono text-sm font-bold ${
-                  getStandingStatus(room.stats.workStanding).colorClass
+                className={`font-mono text-base font-bold ${
+                  getPromotionStatus(room.stats.promotion).colorClass
                 }`}
               >
-                {room.stats.workStanding}%
+                {room.stats.promotion}%
               </p>
             </div>
           </div>
         )}
 
-        {/* Phase: Lobby (Includes Inline 25-Avatar Picker!) */}
+        {/* Phase: Lobby (Includes Inline 25-Avatar Picker) */}
         {room.phase === 'lobby' && (
           <div className="space-y-4 rounded-3xl border border-white/10 bg-[#171A21] p-5 text-center">
             <div className="flex items-center justify-center gap-3">
@@ -285,7 +267,6 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
               </div>
             </div>
 
-            {/* 25-Avatar Grid right inside the Lobby */}
             <div className="grid max-h-[48vh] grid-cols-5 gap-2 overflow-y-auto rounded-2xl border border-white/10 bg-[#111318] p-2.5">
               {WORKSHOP_AVATARS.map((av) => {
                 const isSelected = av.id === myAvatar.id;
@@ -324,9 +305,11 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
         {/* Phase: Watching */}
         {room.phase === 'watching' && node && node.type === 'scene' && (
           <div className="space-y-3 rounded-3xl border border-white/10 bg-[#171A21] p-7 text-center">
-            <p className="text-xs font-semibold text-amber-400">{node.actLabel}</p>
+            <p className="text-xs font-semibold text-amber-400">
+              {node.actLabel} · {node.dayTime}
+            </p>
             <h1 className="font-display text-3xl font-semibold text-white">{node.title}</h1>
-            <p className="text-xs text-slate-400">Listen to the presenter · Voting opens next</p>
+            <p className="text-xs text-slate-400">{node.location} · Listen to the speaker</p>
           </div>
         )}
 
@@ -334,16 +317,9 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
         {room.phase === 'voting' && node && node.type === 'scene' && (
           <div className="space-y-4">
             <div className="space-y-1 text-center">
-              <div className="flex items-center justify-center gap-2 text-xs">
-                {(node as StoryScene).isCrisisIntervention ? (
-                  <span className="inline-flex items-center gap-1 rounded bg-rose-500 px-2 py-0.5 font-mono font-bold text-white">
-                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                    CODE RED
-                  </span>
-                ) : (
-                  <span className="font-semibold text-amber-400">Tap to Vote</span>
-                )}
-              </div>
+              <span className="text-xs font-semibold text-amber-400">
+                {(node as StoryScene).actLabel} · {(node as StoryScene).title}
+              </span>
               <h1 className="font-display text-2xl font-semibold text-white">
                 {(node as StoryScene).promptQuestion}
               </h1>
@@ -353,7 +329,6 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
               {(node as StoryScene).choices.map((choice, idx) => {
                 const choiceId: ChoiceId = choice.id;
                 const isSelected = room.myVote === choiceId;
-                const isOverwork = choice.tone === 'overwork';
                 const pct = idx === 0 ? pct1 : pct2;
 
                 return (
@@ -363,32 +338,20 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
                     onClick={() => castVote(choiceId)}
                     className={`w-full rounded-2xl border p-5 text-left transition-all active:scale-[0.98] ${
                       isSelected
-                        ? isOverwork
-                          ? 'border-amber-400 bg-amber-400/15'
-                          : 'border-emerald-400 bg-emerald-400/15'
+                        ? 'border-amber-400 bg-amber-400/15'
                         : 'border-white/15 bg-[#171A21]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-lg font-semibold text-white">
-                        <span
-                          className={`mr-2 font-mono ${
-                            isOverwork ? 'text-amber-400' : 'text-emerald-400'
-                          }`}
-                        >
-                          {choice.keyHint}.
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="text-base font-semibold leading-snug text-white">
+                        <span className="mr-2 font-mono text-amber-400">
+                          Option {choice.keyHint}:
                         </span>
                         {choice.shortLabel}
                       </p>
 
                       {isSelected && (
-                        <span
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-                            isOverwork
-                              ? 'bg-amber-400 text-[#111318]'
-                              : 'bg-emerald-400 text-[#111318]'
-                          }`}
-                        >
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-400 text-[#111318]">
                           <Check className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
                         </span>
                       )}
@@ -402,9 +365,7 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
                         </div>
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                           <div
-                            className={`h-full rounded-full ${
-                              isOverwork ? 'bg-amber-400' : 'bg-emerald-400'
-                            }`}
+                            className="h-full rounded-full bg-amber-400"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -419,7 +380,7 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
 
         {/* Phase: Consequence */}
         {room.phase === 'consequence' && node && node.type === 'scene' && room.lastResolution && (
-          <div className="space-y-3 rounded-3xl border border-white/10 bg-[#171A21] p-6 text-center">
+          <div className="space-y-3.5 rounded-3xl border border-white/10 bg-[#171A21] p-6 text-center">
             {(() => {
               const winningChoice = node.choices.find(
                 (c) => c.id === room.lastResolution?.choiceId,
@@ -428,20 +389,39 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
 
               return (
                 <>
-                  <span
-                    className={`inline-block rounded-full px-3 py-0.5 text-xs font-bold ${
-                      winningChoice.tone === 'rest'
-                        ? 'bg-emerald-500/20 text-emerald-300'
-                        : 'bg-amber-500/20 text-amber-300'
-                    }`}
-                  >
-                    {winningChoice.shortLabel}
-                  </span>
-                  <h1 className="font-display text-2xl font-semibold text-white">
+                  <div className="flex flex-wrap items-center justify-center gap-2 font-mono text-xs font-bold">
+                    <span className="rounded-full bg-white/10 px-3 py-1 text-amber-300">
+                      Option {winningChoice.keyHint} Won
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-1 ${
+                        winningChoice.effects.stress <= 0
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      Stress {formatDelta(winningChoice.effects.stress)}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-1 ${
+                        winningChoice.effects.promotion >= 0
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-rose-500/20 text-rose-300'
+                      }`}
+                    >
+                      Promotion {formatDelta(winningChoice.effects.promotion)}
+                    </span>
+                  </div>
+
+                  <h1 className="font-display text-xl font-semibold text-white">
                     {winningChoice.consequenceTitle}
                   </h1>
-                  <p className="rounded-xl bg-[#111318] p-3 font-mono text-xs text-amber-200">
-                    😂 {winningChoice.funnyQuip}
+
+                  <p className="rounded-xl bg-[#111318] p-3 text-xs text-slate-300">
+                    <span className="font-semibold text-amber-300">
+                      {winningChoice.insightLabel}:
+                    </span>{' '}
+                    {winningChoice.insightText}
                   </p>
                 </>
               );
@@ -449,20 +429,18 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
           </div>
         )}
 
-        {/* Phase: Ending (Clean 3-Tap Pledge) */}
+        {/* Phase: Ending (3 Wellbeing Initiative Tools) */}
         {room.phase === 'ending' && node && node.type === 'ending' && (
           <div className="space-y-4 rounded-3xl border border-emerald-400/35 bg-[#171A21] p-6">
             <div className="space-y-1 text-center">
               <p className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Final Poll
+                Wellbeing Initiative
               </p>
               <h1 className="font-display text-xl font-semibold text-white">
                 {(node as StoryEnding).verdictTitle}
               </h1>
-              <p className="text-xs text-slate-400">
-                Tap 1 Wellbeing Initiative you would actually use:
-              </p>
+              <p className="text-xs text-slate-300">Which one would you use first?</p>
             </div>
 
             <div className="space-y-2.5">
@@ -485,11 +463,11 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <p className="text-sm font-semibold text-white">{pledge.title}</p>
-                        <p className="font-mono text-[11px] text-emerald-400">
-                          ⚡ {pledge.shortTag}
-                        </p>
+                        <p className="mt-0.5 text-xs text-slate-400">{pledge.description}</p>
                       </div>
-                      <span className="font-mono text-sm font-bold text-emerald-300">{pct}%</span>
+                      <span className="font-mono text-sm font-bold text-emerald-300 shrink-0">
+                        {pct}%
+                      </span>
                     </div>
                   </button>
                 );

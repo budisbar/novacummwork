@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { exec } from 'child_process';
 import express from 'express';
 import http from 'http';
 import path from 'path';
@@ -223,9 +224,8 @@ function applyChoiceResolution(
   const voteCounts = countVotes(room);
 
   room.stats = {
-    energy: clampStat(room.stats.energy + choice.effects.energy),
     stress: clampStat(room.stats.stress + choice.effects.stress),
-    workStanding: clampStat(room.stats.workStanding + choice.effects.workStanding),
+    promotion: clampStat(room.stats.promotion + choice.effects.promotion),
   };
 
   room.history = [
@@ -531,6 +531,9 @@ async function startServer() {
   server.listen(PORT, '0.0.0.0', () => {
     const url = `http://localhost:${PORT}`;
     console.log(`\n  ➜  Local:   ${url}\n`);
+    if (!IS_PROD && process.env.NO_OPEN !== 'true') {
+      exec(`start "" "${url}"`);
+    }
   });
 }
 

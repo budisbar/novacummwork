@@ -114,7 +114,7 @@ export function playChoiceSound(tone: 'overwork' | 'rest' | 'neutral', muted: bo
 }
 
 export function playEndingSound(
-  outcome: 'fired' | 'rescued' | 'burnout' | 'warning' | 'learning' | 'ready',
+  outcome: 'fired' | 'recovered' | 'promoted' | 'warning',
   muted: boolean,
 ): void {
   if (muted) return;
@@ -124,17 +124,15 @@ export function playEndingSound(
   const now = ctx.currentTime;
   const chords: Record<typeof outcome, number[]> = {
     fired: [196.0, 185.0, 146.83, 110.0],
-    rescued: [329.63, 392.0, 523.25, 659.25],
-    burnout: [220.0, 207.65, 164.81],
+    recovered: [329.63, 392.0, 493.88],
+    promoted: [392.0, 493.88, 587.33, 783.99],
     warning: [261.63, 293.66, 329.63],
-    learning: [329.63, 392.0, 493.88],
-    ready: [392.0, 493.88, 587.33, 783.99],
   };
 
   chords[outcome].forEach((freq, idx) => {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = outcome === 'burnout' || outcome === 'fired' ? 'sawtooth' : 'triangle';
+    osc.type = outcome === 'fired' ? 'sawtooth' : 'triangle';
     const start = now + idx * 0.12;
     osc.frequency.setValueAtTime(freq, start);
     gain.gain.setValueAtTime(0.001, start);

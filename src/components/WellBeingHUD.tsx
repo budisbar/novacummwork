@@ -1,15 +1,13 @@
-import { BatteryCharging, Flame, Zap } from 'lucide-react';
+import { Flame, TrendingUp } from 'lucide-react';
 import {
   WellBeingStats,
-  getEnergyStatus,
   getStressStatus,
-  getStandingStatus,
+  getPromotionStatus,
 } from '../data/storyData';
 
 interface StatDeltas {
-  energy: number;
   stress: number;
-  workStanding: number;
+  promotion: number;
 }
 
 interface WellBeingHUDProps {
@@ -36,44 +34,18 @@ function DeltaBadge({ value, invertGood = false }: { value?: number; invertGood?
 }
 
 export function WellBeingHUD({ stats, deltas }: WellBeingHUDProps) {
-  const energyInfo = getEnergyStatus(stats.energy);
   const stressInfo = getStressStatus(stats.stress);
-  const efficiencyInfo = getStandingStatus(stats.workStanding);
-
-  const isHighEfficiency = stats.workStanding >= 72;
-  const isCrashing = stats.workStanding < 45;
+  const promoInfo = getPromotionStatus(stats.promotion);
 
   return (
     <div
-      className="grid grid-cols-1 gap-3 rounded-2xl border border-white/10 bg-[#171A21]/90 p-3 shadow-md backdrop-blur-md sm:grid-cols-3 sm:gap-4"
-      aria-label="Leo's live meters"
+      className="grid grid-cols-1 gap-3 rounded-2xl border border-white/10 bg-[#171A21]/90 p-3 shadow-md backdrop-blur-md sm:grid-cols-2 sm:gap-4"
+      aria-label="André's live meters"
     >
-      {/* 1. Mental Energy */}
-      <div className="flex flex-col justify-between gap-2 rounded-xl bg-[#111318]/70 px-3.5 py-2.5">
+      {/* 1. Stress */}
+      <div className="flex flex-col justify-between gap-2 rounded-xl bg-[#111318]/70 px-4 py-2.5">
         <div className="flex items-center justify-between text-xs">
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-300">
-            <BatteryCharging className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-            Energy
-          </span>
-          <div className="flex items-center">
-            <span className="font-mono text-sm font-bold text-white tabular-nums">
-              {stats.energy}%
-            </span>
-            <DeltaBadge value={deltas?.energy} invertGood={false} />
-          </div>
-        </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className={`h-full rounded-full transition-all duration-500 ${energyInfo.barClass}`}
-            style={{ width: `${stats.energy}%` }}
-          />
-        </div>
-      </div>
-
-      {/* 2. Stress Load */}
-      <div className="flex flex-col justify-between gap-2 rounded-xl bg-[#111318]/70 px-3.5 py-2.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="inline-flex items-center gap-1.5 font-medium text-slate-300">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
             <Flame className="h-3.5 w-3.5 text-rose-400" aria-hidden="true" />
             Stress
           </span>
@@ -84,7 +56,7 @@ export function WellBeingHUD({ stats, deltas }: WellBeingHUDProps) {
             <DeltaBadge value={deltas?.stress} invertGood={true} />
           </div>
         </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+        <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
           <div
             className={`h-full rounded-full transition-all duration-500 ${stressInfo.barClass}`}
             style={{ width: `${stats.stress}%` }}
@@ -92,35 +64,24 @@ export function WellBeingHUD({ stats, deltas }: WellBeingHUDProps) {
         </div>
       </div>
 
-      {/* 3. Work Efficiency (-Stress = +Efficiency) */}
-      <div
-        className={`flex flex-col justify-between gap-2 rounded-xl border px-3.5 py-2.5 transition-colors ${
-          isHighEfficiency
-            ? 'border-emerald-400/40 bg-emerald-500/10'
-            : isCrashing
-            ? 'border-rose-400/40 bg-rose-500/10'
-            : 'border-amber-400/35 bg-amber-500/10'
-        }`}
-      >
+      {/* 2. Promotion chances */}
+      <div className="flex flex-col justify-between gap-2 rounded-xl bg-[#111318]/70 px-4 py-2.5">
         <div className="flex items-center justify-between text-xs">
-          <span className="inline-flex items-center gap-1.5 font-bold text-white">
-            <Zap className="h-3.5 w-3.5 fill-amber-300 text-amber-300" aria-hidden="true" />
-            Work Efficiency
-            <span className="hidden rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-normal text-amber-200 lg:inline">
-              -Stress = +Efficiency
-            </span>
+          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
+            <TrendingUp className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+            Promotion chances
           </span>
           <div className="flex items-center">
             <span className="font-mono text-sm font-bold text-white tabular-nums">
-              {stats.workStanding}%
+              {stats.promotion}%
             </span>
-            <DeltaBadge value={deltas?.workStanding} invertGood={false} />
+            <DeltaBadge value={deltas?.promotion} invertGood={false} />
           </div>
         </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-black/40">
+        <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${efficiencyInfo.barClass}`}
-            style={{ width: `${stats.workStanding}%` }}
+            className={`h-full rounded-full transition-all duration-500 ${promoInfo.barClass}`}
+            style={{ width: `${stats.promotion}%` }}
           />
         </div>
       </div>

@@ -128,7 +128,7 @@ export function WorkshopLobby({
                 className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-6 py-3 font-sans text-sm font-bold text-[#111318] shadow-lg transition-transform hover:scale-105 hover:bg-amber-300"
               >
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
-                Ditch the Slides → Tell Leo’s Story
+                Ditch the Slides → Tell André’s Story
               </button>
             </div>
 
@@ -221,10 +221,9 @@ export function WorkshopLobby({
             </h1>
 
             <p className="max-w-lg text-lg leading-relaxed text-slate-300">
-              Your phone controls Leo’s work week. Lower his{' '}
-              <span className="font-semibold text-rose-300">Stress</span> to boost his{' '}
-              <span className="font-semibold text-amber-300">⚡ Efficiency</span>—or push him until
-              he gets fired.
+              Your phone decides what André does. Help him win the{' '}
+              <span className="font-semibold text-amber-300">Promotion</span> without letting{' '}
+              <span className="font-semibold text-rose-300">Stress</span> break him.
             </p>
           </div>
 

@@ -172,7 +172,7 @@ export function CinemaPlayer({
       speakNarratorLine(
         activeTiming.shot.subtitle,
         true,
-        activeTiming.shot.speaker === 'Leo',
+        activeTiming.shot.speaker === 'André',
       );
     } else if (!voiceEnabled) {
       stopNarrator();
@@ -365,7 +365,7 @@ export function CinemaPlayer({
                 {activeTiming.shot.speaker !== 'Narrator' && (
                   <p
                     className={`mb-1 text-[11px] font-semibold tracking-wide ${
-                      activeTiming.shot.speaker === 'Leo' ? 'text-amber-300' : 'text-sky-300'
+                      activeTiming.shot.speaker === 'André' ? 'text-amber-300' : 'text-sky-300'
                     }`}
                   >
                     {activeTiming.shot.speaker}
@@ -373,7 +373,7 @@ export function CinemaPlayer({
                 )}
                 <p
                   className={`text-lg leading-relaxed text-[#F8F8F4] sm:text-2xl ${
-                    activeTiming.shot.speaker === 'Leo' ? 'italic' : 'font-semibold'
+                    activeTiming.shot.speaker === 'André' ? 'italic' : 'font-semibold'
                   }`}
                 >
                   {activeTiming.shot.subtitle}
