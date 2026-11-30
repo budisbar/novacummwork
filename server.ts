@@ -11,7 +11,9 @@ import {
   WellBeingStats,
   clampStat,
 } from './src/data/storyData.ts';
+import { WORKSHOP_AVATARS } from './src/data/avatars.ts';
 import type {
+  AudienceParticipant,
   ChoiceId,
   ClientMessage,
   ClientRole,
@@ -45,6 +47,7 @@ interface WorkshopRoom {
   history: DecisionRecord[];
   votes: Map<string, ChoiceId>;
   pledges: Map<string, PledgeId>;
+  avatars: Map<string, string>;
   votingEndsAt: number | null;
   votingDurationSec: number;
   voteTimer: ReturnType<typeof setTimeout> | null;
@@ -82,6 +85,7 @@ function getOrCreateRoom(roomCode: string): WorkshopRoom {
       history: [],
       votes: new Map(),
       pledges: new Map(),
+      avatars: new Map(),
       votingEndsAt: null,
       votingDurationSec: DEFAULT_VOTING_SECONDS,
       voteTimer: null,
@@ -134,16 +138,49 @@ function clearVoteTimer(room: WorkshopRoom): void {
   }
 }
 
+function defaultAvatarForClient(clientId: string): string {
+  let hash = 0;
+  for (let i = 0; i < clientId.length; i++) {
+    hash = (hash * 31 + clientId.charCodeAt(i)) >>> 0;
+  }
+  return WORKSHOP_AVATARS[hash % WORKSHOP_AVATARS.length].id;
+}
+
+function buildParticipants(room: WorkshopRoom): AudienceParticipant[] {
+  const seen = new Set<string>();
+  const list: AudienceParticipant[] = [];
+  for (const client of room.clients) {
+    if (client.role === 'audience' && client.ws.readyState === WebSocket.OPEN) {
+      if (seen.has(client.clientId)) continue;
+      seen.add(client.clientId);
+      const avatarId =
+        room.avatars.get(client.clientId) || defaultAvatarForClient(client.clientId);
+      list.push({
+        clientId: client.clientId,
+        avatarId,
+        currentVote: room.votes.get(client.clientId) ?? null,
+      });
+    }
+  }
+  return list;
+}
+
 function buildSnapshot(room: WorkshopRoom, clientId?: string): RoomSnapshot {
   const counts = countVotes(room);
   const pledgeCounts = countPledges(room);
+  const participants = buildParticipants(room);
+  const myAvatarId = clientId
+    ? room.avatars.get(clientId) || defaultAvatarForClient(clientId)
+    : WORKSHOP_AVATARS[0].id;
   return {
     roomCode: room.roomCode,
     phase: room.phase,
     currentNodeId: room.currentNodeId,
     stats: { ...room.stats },
     history: [...room.history],
-    audienceCount: countAudience(room),
+    audienceCount: participants.length,
+    participants,
+    myAvatarId,
     votes: counts,
     totalVotes: counts.option1 + counts.option2,
     votingEndsAt: room.votingEndsAt,
@@ -342,6 +379,14 @@ function handleClientMessage(client: ClientMeta, raw: string): void {
     }
     room.pledges.set(client.clientId, msg.pledgeId);
     broadcastRoom(room);
+    return;
+  }
+
+  if (msg.type === 'audience:avatar') {
+    if (WORKSHOP_AVATARS.some((a) => a.id === msg.avatarId)) {
+      room.avatars.set(client.clientId, msg.avatarId);
+      broadcastRoom(room);
+    }
     return;
   }
 

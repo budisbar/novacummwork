@@ -11,11 +11,14 @@ import {
   Users,
 } from 'lucide-react';
 import { SCENE_IMAGES } from '../data/storyData';
+import { getAvatarById } from '../data/avatars';
+import type { AudienceParticipant } from '../shared/workshopProtocol';
 import { AtmosphereCanvas } from './AtmosphereCanvas';
 
 interface WorkshopLobbyProps {
   roomCode: string;
   audienceCount: number;
+  participants: AudienceParticipant[];
   joinUrl: string;
   onStartWorkshop: () => void;
   onOpenPhonePreview: () => void;
@@ -24,6 +27,7 @@ interface WorkshopLobbyProps {
 export function WorkshopLobby({
   roomCode,
   audienceCount,
+  participants,
   joinUrl,
   onStartWorkshop,
   onOpenPhonePreview,
@@ -252,6 +256,35 @@ export function WorkshopLobby({
               <span className="text-xs text-slate-400">joined</span>
             </div>
           </div>
+
+          {/* Live Avatar Wall: Pops up as classmates join and pick their persona! */}
+          {participants.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              {participants.slice(0, 24).map((p) => {
+                const av = getAvatarById(p.avatarId);
+                return (
+                  <motion.div
+                    key={p.clientId}
+                    initial={{ scale: 0, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    className="flex items-center gap-1.5 rounded-full border border-white/15 bg-[#171A21]/90 py-1 pl-1.5 pr-3 shadow-md"
+                  >
+                    <img
+                      src={av.svgDataUri}
+                      alt={av.name}
+                      className="h-7 w-7 rounded-full"
+                    />
+                    <span className="text-xs font-medium text-slate-200">{av.name}</span>
+                  </motion.div>
+                );
+              })}
+              {participants.length > 24 && (
+                <span className="rounded-full bg-white/10 px-3 py-1 font-mono text-xs text-slate-300">
+                  +{participants.length - 24} more
+                </span>
+              )}
+            </div>
+          )}
         </motion.div>
 
         {/* Right: Clean Scannable QR Card */}

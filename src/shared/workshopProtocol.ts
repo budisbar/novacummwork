@@ -25,6 +25,12 @@ export interface PledgeCounts {
   eap_day: number;
 }
 
+export interface AudienceParticipant {
+  clientId: string;
+  avatarId: string;
+  currentVote: ChoiceId | null;
+}
+
 export interface RoomSnapshot {
   roomCode: string;
   phase: RoomPhase;
@@ -32,6 +38,8 @@ export interface RoomSnapshot {
   stats: WellBeingStats;
   history: DecisionRecord[];
   audienceCount: number;
+  participants: AudienceParticipant[];
+  myAvatarId: string;
   votes: { option1: number; option2: number };
   totalVotes: number;
   votingEndsAt: number | null;
@@ -53,7 +61,8 @@ export type ClientMessage =
   | { type: 'host:next_scene' }
   | { type: 'host:restart'; toLobby?: boolean }
   | { type: 'audience:vote'; choiceId: ChoiceId }
-  | { type: 'audience:pledge'; pledgeId: PledgeId };
+  | { type: 'audience:pledge'; pledgeId: PledgeId }
+  | { type: 'audience:avatar'; avatarId: string };
 
 export type ServerMessage =
   | { type: 'room:state'; state: RoomSnapshot }

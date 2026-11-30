@@ -17,6 +17,7 @@ import {
   StoryScene,
   WELLBEING_PLEDGES,
 } from '../data/storyData';
+import { getAvatarById } from '../data/avatars';
 import type { ChoiceId, RoomSnapshot } from '../shared/workshopProtocol';
 import { WellBeingHUD } from './WellBeingHUD';
 import { CinemaPlayer } from './CinemaPlayer';
@@ -407,7 +408,7 @@ export function LiveWorkshopStage({
           />
         </div>
 
-        {/* Clean Two Choice Cards (Bold titles, minimal text) */}
+        {/* Clean Two Choice Cards (Bold titles, live avatar bubbles, minimal text) */}
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
           {scene.choices.map((choice, idx) => {
             const isOverwork = choice.tone === 'overwork';
@@ -417,13 +418,16 @@ export function LiveWorkshopStage({
               room.totalVotes > 0 &&
               ((idx === 0 && room.votes.option1 > room.votes.option2) ||
                 (idx === 1 && room.votes.option2 > room.votes.option1));
+            const votersForChoice = (room.participants || []).filter(
+              (p) => p.currentVote === choice.id,
+            );
 
             return (
               <button
                 key={choice.id}
                 type="button"
                 onClick={() => onManualChoose(choice.id)}
-                className={`flex flex-col justify-between gap-4 rounded-2xl border p-5 text-left transition-all ${
+                className={`flex flex-col justify-between gap-3.5 rounded-2xl border p-5 text-left transition-all ${
                   isLeading
                     ? isOverwork
                       ? 'border-amber-400 bg-amber-400/15'
@@ -454,6 +458,29 @@ export function LiveWorkshopStage({
                     <p className="mt-1 text-[11px] text-slate-400">{count} votes</p>
                   </div>
                 </div>
+
+                {/* Live Voter Avatars Row */}
+                {votersForChoice.length > 0 && (
+                  <div className="flex items-center -space-x-1.5 overflow-hidden py-0.5">
+                    {votersForChoice.slice(0, 12).map((v) => {
+                      const av = getAvatarById(v.avatarId);
+                      return (
+                        <img
+                          key={v.clientId}
+                          src={av.svgDataUri}
+                          alt={av.name}
+                          title={av.name}
+                          className="inline-block h-7 w-7 rounded-full ring-2 ring-[#111318]"
+                        />
+                      );
+                    })}
+                    {votersForChoice.length > 12 && (
+                      <span className="ml-2 inline-flex h-6 items-center rounded-full bg-white/15 px-2 font-mono text-[10px] font-bold text-white">
+                        +{votersForChoice.length - 12}
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
                   <div

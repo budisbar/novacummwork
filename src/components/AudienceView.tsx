@@ -9,6 +9,7 @@ import {
   getStandingStatus,
   getStressStatus,
 } from '../data/storyData';
+import { WORKSHOP_AVATARS, getAvatarById } from '../data/avatars';
 import { useWorkshopRoom } from '../hooks/useWorkshopRoom';
 import type { ChoiceId } from '../shared/workshopProtocol';
 
@@ -24,9 +25,13 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
   const [codeInput, setCodeInput] = useState<string>(initialRoomCode?.toUpperCase() || '');
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [voteAlertFlash, setVoteAlertFlash] = useState<boolean>(false);
+  const [avatarModalOpen, setAvatarModalOpen] = useState<boolean>(false);
   const prevPhaseRef = useRef<string | null>(null);
 
-  const { room, connected, error, castVote, castPledge } = useWorkshopRoom(activeCode, 'audience');
+  const { room, connected, error, castVote, castPledge, selectAvatar } = useWorkshopRoom(
+    activeCode,
+    'audience',
+  );
 
   useEffect(() => {
     if (!room || room.phase !== 'voting' || !room.votingEndsAt) return;
@@ -132,6 +137,7 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
   const pct1 = room.totalVotes > 0 ? Math.round((room.votes.option1 / room.totalVotes) * 100) : 0;
   const pct2 = room.totalVotes > 0 ? 100 - pct1 : 0;
   const totalPledges = room.totalPledges || 0;
+  const myAvatar = getAvatarById(room.myAvatarId);
 
   return (
     <div
@@ -139,14 +145,86 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
         voteAlertFlash ? 'ring-4 ring-inset ring-emerald-400' : ''
       }`}
     >
-      {/* Minimal Phone Header */}
-      <header className="flex items-center justify-between border-b border-white/10 px-5 py-3.5 text-xs">
-        <span className="font-display text-base font-semibold text-white">Ready to Clock In?</span>
+      {/* Minimal Phone Header with Current Avatar Pill */}
+      <header className="flex items-center justify-between border-b border-white/10 px-4 py-3 text-xs">
+        <button
+          type="button"
+          onClick={() => setAvatarModalOpen((o) => !o)}
+          className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-[#171A21] py-1 pl-1.5 pr-3 text-left transition-colors hover:border-amber-400/50"
+        >
+          <img
+            src={myAvatar.svgDataUri}
+            alt={myAvatar.name}
+            className="h-6 w-6 rounded-full"
+          />
+          <span className="font-semibold text-white">{myAvatar.name}</span>
+          <span className="text-[10px] text-amber-400">Change</span>
+        </button>
+
         <div className="flex items-center gap-2 font-mono text-slate-300 tabular-nums">
           <span>{room.roomCode}</span>
           <span className={connected ? 'text-emerald-400' : 'text-amber-400'}>●</span>
         </div>
       </header>
+
+      {/* Slide-Down 25-Avatar Picker Modal (Available Anytime) */}
+      {avatarModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setAvatarModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-3xl border border-white/15 bg-[#171A21] p-5 shadow-2xl"
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-semibold text-amber-400">25 Workplace Personas</p>
+                <h2 className="font-display text-xl font-semibold text-white">
+                  Choose Your Avatar
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAvatarModalOpen(false)}
+                className="rounded-xl bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-[#111318]"
+              >
+                Done
+              </button>
+            </div>
+
+            <div className="grid grid-cols-5 gap-2.5">
+              {WORKSHOP_AVATARS.map((av) => {
+                const isSelected = av.id === myAvatar.id;
+                return (
+                  <button
+                    key={av.id}
+                    type="button"
+                    onClick={() => {
+                      selectAvatar(av.id);
+                      setAvatarModalOpen(false);
+                    }}
+                    className={`flex flex-col items-center gap-1 rounded-2xl border p-2 text-center transition-all active:scale-95 ${
+                      isSelected
+                        ? 'border-amber-400 bg-amber-400/20 ring-2 ring-amber-400'
+                        : 'border-white/10 bg-[#111318] hover:border-white/25'
+                    }`}
+                  >
+                    <img
+                      src={av.svgDataUri}
+                      alt={av.name}
+                      className="h-11 w-11 rounded-full shadow-md"
+                    />
+                    <span className="w-full truncate text-[10px] font-medium text-slate-200">
+                      {av.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-6">
         {/* Compact 3-Stat Pill Bar */}
@@ -185,22 +263,60 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
           </div>
         )}
 
-        {/* Phase: Lobby */}
+        {/* Phase: Lobby (Includes Inline 25-Avatar Picker!) */}
         {room.phase === 'lobby' && (
-          <div className="space-y-5 rounded-3xl border border-white/10 bg-[#171A21] p-7 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
-              <Check className="h-6 w-6" aria-hidden="true" />
+          <div className="space-y-4 rounded-3xl border border-white/10 bg-[#171A21] p-5 text-center">
+            <div className="flex items-center justify-center gap-3">
+              <img
+                src={myAvatar.svgDataUri}
+                alt={myAvatar.name}
+                className="h-16 w-16 rounded-full ring-2 ring-amber-400 shadow-lg"
+              />
+              <div className="text-left">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                  You’re Clocked In!
+                </p>
+                <h1 className="font-display text-xl font-semibold text-white">
+                  {myAvatar.name}
+                </h1>
+                <p className="text-xs text-slate-400">
+                  Tap any avatar below to appear on the big screen
+                </p>
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <h1 className="font-display text-2xl font-semibold text-white">You’re In!</h1>
-              <p className="text-sm text-slate-300">
-                Watch the main screen. Voting buttons will pop up here automatically.
-              </p>
+
+            {/* 25-Avatar Grid right inside the Lobby */}
+            <div className="grid max-h-[48vh] grid-cols-5 gap-2 overflow-y-auto rounded-2xl border border-white/10 bg-[#111318] p-2.5">
+              {WORKSHOP_AVATARS.map((av) => {
+                const isSelected = av.id === myAvatar.id;
+                return (
+                  <button
+                    key={av.id}
+                    type="button"
+                    onClick={() => selectAvatar(av.id)}
+                    className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 text-center transition-all active:scale-95 ${
+                      isSelected
+                        ? 'border-amber-400 bg-amber-400/20 ring-2 ring-amber-400'
+                        : 'border-white/5 bg-[#171A21] hover:border-white/20'
+                    }`}
+                  >
+                    <img
+                      src={av.svgDataUri}
+                      alt={av.name}
+                      className="h-10 w-10 rounded-full"
+                    />
+                    <span className="w-full truncate text-[9px] font-medium text-slate-200">
+                      {av.name}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
+
             <div className="inline-flex items-center gap-2 rounded-full bg-[#111318] px-4 py-1.5 text-xs text-slate-300">
               <Users className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
               <span className="font-mono font-bold text-white">{room.audienceCount}</span>
-              <span>joined</span>
+              <span>in the room</span>
             </div>
           </div>
         )}

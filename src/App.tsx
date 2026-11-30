@@ -168,6 +168,7 @@ export default function App() {
           <WorkshopLobby
             roomCode={room.roomCode}
             audienceCount={room.audienceCount}
+            participants={room.participants}
             joinUrl={joinUrl}
             onStartWorkshop={() => {
               playSoftClick(muted);

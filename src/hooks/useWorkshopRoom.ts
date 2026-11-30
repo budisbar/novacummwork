@@ -28,6 +28,7 @@ export interface UseWorkshopRoomResult {
   send: (msg: ClientMessage) => void;
   castVote: (choiceId: ChoiceId) => void;
   castPledge: (pledgeId: PledgeId) => void;
+  selectAvatar: (avatarId: string) => void;
 }
 
 export function useWorkshopRoom(
@@ -141,5 +142,13 @@ export function useWorkshopRoom(
     [send],
   );
 
-  return { room, connected, error, send, castVote, castPledge };
+  const selectAvatar = useCallback(
+    (avatarId: string) => {
+      setRoom((prev) => (prev ? { ...prev, myAvatarId: avatarId } : prev));
+      send({ type: 'audience:avatar', avatarId });
+    },
+    [send],
+  );
+
+  return { room, connected, error, send, castVote, castPledge, selectAvatar };
 }
