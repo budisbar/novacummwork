@@ -184,11 +184,11 @@ export default function App() {
         ) : (
           <LiveWorkshopStage
             room={room}
-            onOpenVoting={() => send({ type: 'host:open_voting', durationSec: 20 })}
+            onOpenVoting={() => send({ type: 'host:open_voting', durationSec: 60 })}
             onCloseVoting={(fallbackChoice) => send({ type: 'host:close_voting', fallbackChoice })}
             onManualChoose={(choiceId) => send({ type: 'host:manual_choose', choiceId })}
             onNextScene={() => send({ type: 'host:next_scene' })}
-            onOpenFinalVote={() => send({ type: 'host:open_final_vote', durationSec: 20 })}
+            onOpenFinalVote={() => send({ type: 'host:open_final_vote', durationSec: 60 })}
             onCloseFinalVote={() => send({ type: 'host:close_final_vote' })}
             onRevealFinalAnswer={() => send({ type: 'host:reveal_final_answer' })}
             onBackToEnding={() => send({ type: 'host:back_to_ending' })}

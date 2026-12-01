@@ -31,7 +31,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const DEFAULT_VOTING_SECONDS = 20;
+const DEFAULT_VOTING_SECONDS = 60;
 
 interface ClientMeta {
   ws: WebSocket;
@@ -296,7 +296,7 @@ function openVoting(room: WorkshopRoom, durationSec = DEFAULT_VOTING_SECONDS): v
   if (!node || node.type !== 'scene') return;
 
   clearVoteTimer(room);
-  const safeDuration = Math.max(5, Math.min(60, Math.round(durationSec)));
+  const safeDuration = Math.max(5, Math.min(120, Math.round(durationSec)));
   room.votes.clear();
   room.lastResolution = null;
   room.phase = 'voting';
@@ -329,7 +329,7 @@ function extendVoting(room: WorkshopRoom, extraSec = 10): void {
 function openFinalVote(room: WorkshopRoom, durationSec = DEFAULT_VOTING_SECONDS): void {
   if (room.phase !== 'ending') return;
   clearFinalVoteTimer(room);
-  const safeDuration = Math.max(5, Math.min(60, Math.round(durationSec)));
+  const safeDuration = Math.max(5, Math.min(120, Math.round(durationSec)));
   room.finalVotes.clear();
   room.finalQuestionStage = 'voting';
   room.finalVotingDurationSec = safeDuration;
