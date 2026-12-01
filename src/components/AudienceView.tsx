@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Sparkles, Users } from 'lucide-react';
+import { Check, CheckCircle2, Sparkles, Users } from 'lucide-react';
 import {
+  FINAL_QUESTION,
+  FINAL_QUESTION_OPTIONS,
+  FINAL_REVEAL_LABEL,
+  FINAL_REVEAL_SOURCES,
+  FINAL_REVEAL_TAKEAWAY,
   STORY_NODES,
   StoryEnding,
   StoryScene,
-  WELLBEING_PLEDGES,
   getPromotionStatus,
   getStressStatus,
 } from '../data/storyData';
@@ -29,31 +33,39 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [voteAlertFlash, setVoteAlertFlash] = useState<boolean>(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState<boolean>(false);
-  const prevPhaseRef = useRef<string | null>(null);
+  const prevVoteKeyRef = useRef<string | null>(null);
 
-  const { room, connected, error, castVote, castPledge, selectAvatar } = useWorkshopRoom(
+  const { room, connected, error, castVote, castFinalVote, selectAvatar } = useWorkshopRoom(
     activeCode,
     'audience',
   );
 
-  // Tick smoothly while the 20s voting countdown is running
+  const activeEndsAt =
+    room?.phase === 'voting'
+      ? room.votingEndsAt
+      : room?.phase === 'ending' && room.finalQuestionStage === 'voting'
+      ? room.finalVotingEndsAt
+      : null;
+
+  // Tick smoothly while any 20s voting countdown is running
   useEffect(() => {
-    if (!room || room.phase !== 'voting' || !room.votingEndsAt) return;
+    if (!activeEndsAt) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 250);
     return () => window.clearInterval(id);
-  }, [room]);
+  }, [activeEndsAt]);
 
-  // Vibrate phone & flash border the instant voting or final pledge opens!
+  // Vibrate phone & flash border the instant scene voting or final question voting opens
   useEffect(() => {
     if (!room) return;
-    const prevPhase = prevPhaseRef.current;
-    prevPhaseRef.current = room.phase;
+    const isNowVoting =
+      room.phase === 'voting' ||
+      (room.phase === 'ending' && room.finalQuestionStage === 'voting');
+    const voteKey = isNowVoting ? `${room.phase}:${room.currentNodeId}:${room.finalQuestionStage}` : null;
+    const prevKey = prevVoteKeyRef.current;
+    prevVoteKeyRef.current = voteKey;
 
-    if (
-      (room.phase === 'voting' && prevPhase !== 'voting') ||
-      (room.phase === 'ending' && prevPhase !== 'ending')
-    ) {
+    if (voteKey && voteKey !== prevKey) {
       try {
         if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
           navigator.vibrate([140, 70, 140]);
@@ -135,12 +147,12 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
   }
 
   const node = STORY_NODES[room.currentNodeId];
-  const remainingSec = room.votingEndsAt
-    ? Math.max(0, Math.ceil((room.votingEndsAt - nowMs) / 1000))
+  const remainingSec = activeEndsAt
+    ? Math.max(0, Math.ceil((activeEndsAt - nowMs) / 1000))
     : null;
   const pct1 = room.totalVotes > 0 ? Math.round((room.votes.option1 / room.totalVotes) * 100) : 0;
   const pct2 = room.totalVotes > 0 ? 100 - pct1 : 0;
-  const totalPledges = room.totalPledges || 0;
+  const totalFinalVotes = room.totalFinalVotes || 0;
   const myAvatar = getAvatarById(room.myAvatarId);
 
   return (
@@ -325,7 +337,7 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
           </div>
         )}
 
-        {/* Phase: Voting */}
+        {/* Phase: Scene Voting */}
         {room.phase === 'voting' && node && node.type === 'scene' && (
           <div className="space-y-4">
             <div className="space-y-1 text-center">
@@ -452,51 +464,114 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
           </div>
         )}
 
-        {/* Phase: Ending (3 Wellbeing Initiative Tools) */}
+        {/* Phase: Ending -> Final Question Vote -> Results -> Reveal */}
         {room.phase === 'ending' && node && node.type === 'ending' && (
-          <div className="space-y-4 rounded-3xl border border-emerald-400/35 bg-[#171A21] p-6">
-            <div className="space-y-1 text-center">
-              <p className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Wellbeing Initiative
-              </p>
-              <h1 className="font-display text-xl font-semibold text-white">
-                {(node as StoryEnding).verdictTitle}
-              </h1>
-              <p className="text-xs text-slate-300">Which one would you use first?</p>
-            </div>
-
-            <div className="space-y-2.5">
-              {WELLBEING_PLEDGES.map((pledge) => {
-                const isSelected = room.myPledge === pledge.id;
-                const count = room.pledges?.[pledge.id] ?? 0;
-                const pct = totalPledges > 0 ? Math.round((count / totalPledges) * 100) : 0;
-
-                return (
-                  <button
-                    key={pledge.id}
-                    type="button"
-                    onClick={() => castPledge(pledge.id)}
-                    className={`w-full rounded-2xl border p-4 text-left transition-all ${
-                      isSelected
-                        ? 'border-emerald-400 bg-emerald-400/15'
-                        : 'border-white/15 bg-[#111318]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold text-white">{pledge.title}</p>
-                        <p className="mt-0.5 text-xs text-slate-400">{pledge.description}</p>
-                      </div>
-                      <span className="font-mono text-sm font-bold text-emerald-300 shrink-0">
-                        {pct}%
+          <>
+            {room.finalQuestionStage === 'hidden' ? (
+              <div className="space-y-3 rounded-3xl border border-white/10 bg-[#171A21] p-7 text-center">
+                <p className="text-xs font-semibold text-amber-400">
+                  {(node as StoryEnding).readinessLabel}
+                </p>
+                <h1 className="font-display text-2xl font-semibold text-white">
+                  {(node as StoryEnding).verdictTitle}
+                </h1>
+                <p className="text-xs text-slate-300">
+                  Watch the main screen — one final question is coming up next.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4 rounded-3xl border border-white/15 bg-[#171A21] p-5">
+                <div className="space-y-1 text-center">
+                  <div className="flex items-center justify-center gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1 font-semibold text-emerald-400">
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      Final Question
+                    </span>
+                    {room.finalQuestionStage === 'voting' && remainingSec !== null && (
+                      <span
+                        className={`font-mono font-bold tabular-nums ${
+                          remainingSec <= 5 ? 'text-rose-400' : 'text-amber-300'
+                        }`}
+                      >
+                        · {remainingSec}s
                       </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    )}
+                  </div>
+                  <h1 className="font-display text-xl font-bold text-white">{FINAL_QUESTION}</h1>
+                </div>
+
+                <div className="space-y-2.5">
+                  {FINAL_QUESTION_OPTIONS.map((option) => {
+                    const isSelected = room.myFinalVote === option.id;
+                    const count = room.finalVotes?.[option.id] ?? 0;
+                    const pct =
+                      totalFinalVotes > 0 ? Math.round((count / totalFinalVotes) * 100) : 0;
+                    const isReveal = room.finalQuestionStage === 'reveal';
+                    const isWinnerReveal = isReveal && option.isCorrect;
+                    const isVotingOpen = room.finalQuestionStage === 'voting';
+
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        disabled={!isVotingOpen}
+                        onClick={() => castFinalVote(option.id)}
+                        className={`w-full rounded-2xl border-2 p-4 text-left transition-all ${
+                          isWinnerReveal
+                            ? 'border-emerald-400 bg-emerald-500/20'
+                            : isReveal
+                            ? 'border-white/10 bg-[#111318] opacity-55'
+                            : isSelected
+                            ? 'border-amber-400 bg-amber-400/15'
+                            : 'border-white/15 bg-[#111318]'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`font-mono text-xs font-extrabold ${
+                                  isWinnerReveal ? 'text-emerald-300' : 'text-amber-400'
+                                }`}
+                              >
+                                Option {option.keyHint}
+                              </span>
+                              {isWinnerReveal && (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-400 px-2 py-0.5 text-[11px] font-bold text-[#0B0D11]">
+                                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                                  {FINAL_REVEAL_LABEL}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-sm font-semibold leading-snug text-white">
+                              {option.label}
+                            </p>
+                          </div>
+
+                          <span
+                            className={`font-mono text-sm font-bold shrink-0 ${
+                              isWinnerReveal ? 'text-emerald-300' : 'text-amber-300'
+                            }`}
+                          >
+                            {pct}%
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {room.finalQuestionStage === 'reveal' && (
+                  <div className="rounded-2xl border border-emerald-400/50 bg-emerald-500/15 p-4 text-center">
+                    <p className="font-display text-base font-bold text-white">
+                      {FINAL_REVEAL_TAKEAWAY}
+                    </p>
+                    <p className="mt-1.5 text-[11px] text-slate-300">{FINAL_REVEAL_SOURCES}</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>

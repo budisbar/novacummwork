@@ -1,13 +1,12 @@
 import 'dotenv/config';
-import { exec } from 'child_process';
 import express from 'express';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
+  FinalOptionId,
   INITIAL_STATS,
-  PledgeId,
   STORY_NODES,
   WellBeingStats,
   clampStat,
@@ -19,7 +18,8 @@ import type {
   ClientMessage,
   ClientRole,
   DecisionRecord,
-  PledgeCounts,
+  FinalQuestionStage,
+  FinalVoteCounts,
   RoomPhase,
   RoomSnapshot,
   VoteResolution,
@@ -47,7 +47,11 @@ interface WorkshopRoom {
   stats: WellBeingStats;
   history: DecisionRecord[];
   votes: Map<string, ChoiceId>;
-  pledges: Map<string, PledgeId>;
+  finalQuestionStage: FinalQuestionStage;
+  finalVotes: Map<string, FinalOptionId>;
+  finalVotingEndsAt: number | null;
+  finalVotingDurationSec: number;
+  finalVoteTimer: ReturnType<typeof setTimeout> | null;
   avatars: Map<string, string>;
   votingEndsAt: number | null;
   votingDurationSec: number;
@@ -85,7 +89,11 @@ function getOrCreateRoom(roomCode: string): WorkshopRoom {
       stats: { ...INITIAL_STATS },
       history: [],
       votes: new Map(),
-      pledges: new Map(),
+      finalQuestionStage: 'hidden',
+      finalVotes: new Map(),
+      finalVotingEndsAt: null,
+      finalVotingDurationSec: DEFAULT_VOTING_SECONDS,
+      finalVoteTimer: null,
       avatars: new Map(),
       votingEndsAt: null,
       votingDurationSec: DEFAULT_VOTING_SECONDS,
@@ -110,32 +118,29 @@ function countVotes(room: WorkshopRoom): { option1: number; option2: number } {
   return { option1, option2 };
 }
 
-function countPledges(room: WorkshopRoom): PledgeCounts {
-  let disconnect = 0;
-  let reset_1on1 = 0;
-  let eap_day = 0;
-  for (const pledge of room.pledges.values()) {
-    if (pledge === 'disconnect') disconnect++;
-    else if (pledge === 'reset_1on1') reset_1on1++;
-    else if (pledge === 'eap_day') eap_day++;
+function countFinalVotes(room: WorkshopRoom): FinalVoteCounts {
+  let option1 = 0;
+  let option2 = 0;
+  let option3 = 0;
+  for (const vote of room.finalVotes.values()) {
+    if (vote === 'option1') option1++;
+    else if (vote === 'option2') option2++;
+    else if (vote === 'option3') option3++;
   }
-  return { disconnect, reset_1on1, eap_day };
-}
-
-function countAudience(room: WorkshopRoom): number {
-  const uniqueAudience = new Set<string>();
-  for (const client of room.clients) {
-    if (client.role === 'audience' && client.ws.readyState === WebSocket.OPEN) {
-      uniqueAudience.add(client.clientId);
-    }
-  }
-  return uniqueAudience.size;
+  return { option1, option2, option3 };
 }
 
 function clearVoteTimer(room: WorkshopRoom): void {
   if (room.voteTimer) {
     clearTimeout(room.voteTimer);
     room.voteTimer = null;
+  }
+}
+
+function clearFinalVoteTimer(room: WorkshopRoom): void {
+  if (room.finalVoteTimer) {
+    clearTimeout(room.finalVoteTimer);
+    room.finalVoteTimer = null;
   }
 }
 
@@ -160,6 +165,7 @@ function buildParticipants(room: WorkshopRoom): AudienceParticipant[] {
         clientId: client.clientId,
         avatarId,
         currentVote: room.votes.get(client.clientId) ?? null,
+        currentFinalVote: room.finalVotes.get(client.clientId) ?? null,
       });
     }
   }
@@ -168,7 +174,7 @@ function buildParticipants(room: WorkshopRoom): AudienceParticipant[] {
 
 function buildSnapshot(room: WorkshopRoom, clientId?: string): RoomSnapshot {
   const counts = countVotes(room);
-  const pledgeCounts = countPledges(room);
+  const finalCounts = countFinalVotes(room);
   const participants = buildParticipants(room);
   const myAvatarId = clientId
     ? room.avatars.get(clientId) || defaultAvatarForClient(clientId)
@@ -188,9 +194,12 @@ function buildSnapshot(room: WorkshopRoom, clientId?: string): RoomSnapshot {
     votingDurationSec: room.votingDurationSec,
     lastResolution: room.lastResolution ? { ...room.lastResolution } : null,
     myVote: clientId ? room.votes.get(clientId) ?? null : null,
-    pledges: pledgeCounts,
-    totalPledges: pledgeCounts.disconnect + pledgeCounts.reset_1on1 + pledgeCounts.eap_day,
-    myPledge: clientId ? room.pledges.get(clientId) ?? null : null,
+    finalQuestionStage: room.finalQuestionStage,
+    finalVotes: finalCounts,
+    totalFinalVotes: finalCounts.option1 + finalCounts.option2 + finalCounts.option3,
+    myFinalVote: clientId ? room.finalVotes.get(clientId) ?? null : null,
+    finalVotingEndsAt: room.finalVotingEndsAt,
+    finalVotingDurationSec: room.finalVotingDurationSec,
     serverNow: Date.now(),
   };
 }
@@ -317,6 +326,38 @@ function extendVoting(room: WorkshopRoom, extraSec = 10): void {
   broadcastRoom(room);
 }
 
+function openFinalVote(room: WorkshopRoom, durationSec = DEFAULT_VOTING_SECONDS): void {
+  if (room.phase !== 'ending') return;
+  clearFinalVoteTimer(room);
+  const safeDuration = Math.max(5, Math.min(60, Math.round(durationSec)));
+  room.finalVotes.clear();
+  room.finalQuestionStage = 'voting';
+  room.finalVotingDurationSec = safeDuration;
+  room.finalVotingEndsAt = Date.now() + safeDuration * 1000;
+
+  room.finalVoteTimer = setTimeout(() => {
+    closeFinalVote(room);
+  }, safeDuration * 1000);
+
+  broadcastRoom(room);
+}
+
+function closeFinalVote(room: WorkshopRoom): void {
+  if (room.phase !== 'ending' || room.finalQuestionStage !== 'voting') return;
+  clearFinalVoteTimer(room);
+  room.finalVotingEndsAt = null;
+  room.finalQuestionStage = 'results';
+  broadcastRoom(room);
+}
+
+function revealFinalAnswer(room: WorkshopRoom): void {
+  if (room.phase !== 'ending') return;
+  clearFinalVoteTimer(room);
+  room.finalVotingEndsAt = null;
+  room.finalQuestionStage = 'reveal';
+  broadcastRoom(room);
+}
+
 function advanceToNextScene(room: WorkshopRoom): void {
   if (room.phase !== 'consequence' || !room.lastResolution) return;
   const current = STORY_NODES[room.currentNodeId];
@@ -329,7 +370,11 @@ function advanceToNextScene(room: WorkshopRoom): void {
   if (!nextNode) return;
 
   clearVoteTimer(room);
+  clearFinalVoteTimer(room);
   room.votes.clear();
+  room.finalVotes.clear();
+  room.finalQuestionStage = 'hidden';
+  room.finalVotingEndsAt = null;
   room.votingEndsAt = null;
   room.lastResolution = null;
   room.currentNodeId = nextNode.id;
@@ -339,11 +384,14 @@ function advanceToNextScene(room: WorkshopRoom): void {
 
 function restartRoom(room: WorkshopRoom, toLobby = false): void {
   clearVoteTimer(room);
+  clearFinalVoteTimer(room);
   room.currentNodeId = 'start';
   room.stats = { ...INITIAL_STATS };
   room.history = [];
   room.votes.clear();
-  room.pledges.clear();
+  room.finalVotes.clear();
+  room.finalQuestionStage = 'hidden';
+  room.finalVotingEndsAt = null;
   room.votingEndsAt = null;
   room.lastResolution = null;
   room.phase = toLobby ? 'lobby' : 'watching';
@@ -369,15 +417,16 @@ function handleClientMessage(client: ClientMeta, raw: string): void {
     return;
   }
 
-  if (msg.type === 'audience:pledge') {
+  if (msg.type === 'audience:final_vote') {
+    if (room.phase !== 'ending' || room.finalQuestionStage !== 'voting') return;
     if (
-      msg.pledgeId !== 'disconnect' &&
-      msg.pledgeId !== 'reset_1on1' &&
-      msg.pledgeId !== 'eap_day'
+      msg.optionId !== 'option1' &&
+      msg.optionId !== 'option2' &&
+      msg.optionId !== 'option3'
     ) {
       return;
     }
-    room.pledges.set(client.clientId, msg.pledgeId);
+    room.finalVotes.set(client.clientId, msg.optionId);
     broadcastRoom(room);
     return;
   }
@@ -396,11 +445,14 @@ function handleClientMessage(client: ClientMeta, raw: string): void {
   switch (msg.type) {
     case 'host:start': {
       clearVoteTimer(room);
+      clearFinalVoteTimer(room);
       room.currentNodeId = 'start';
       room.stats = { ...INITIAL_STATS };
       room.history = [];
       room.votes.clear();
-      room.pledges.clear();
+      room.finalVotes.clear();
+      room.finalQuestionStage = 'hidden';
+      room.finalVotingEndsAt = null;
       room.lastResolution = null;
       room.votingEndsAt = null;
       room.phase = 'watching';
@@ -434,6 +486,27 @@ function handleClientMessage(client: ClientMeta, raw: string): void {
       advanceToNextScene(room);
       break;
     }
+    case 'host:open_final_vote': {
+      openFinalVote(room, msg.durationSec ?? DEFAULT_VOTING_SECONDS);
+      break;
+    }
+    case 'host:close_final_vote': {
+      closeFinalVote(room);
+      break;
+    }
+    case 'host:reveal_final_answer': {
+      revealFinalAnswer(room);
+      break;
+    }
+    case 'host:back_to_ending': {
+      if (room.phase === 'ending') {
+        clearFinalVoteTimer(room);
+        room.finalVotingEndsAt = null;
+        room.finalQuestionStage = 'hidden';
+        broadcastRoom(room);
+      }
+      break;
+    }
     case 'host:restart': {
       restartRoom(room, Boolean(msg.toLobby));
       break;
@@ -447,6 +520,7 @@ setInterval(() => {
   for (const [code, room] of rooms.entries()) {
     if (room.clients.size === 0 && room.lastActiveAt < cutoff) {
       clearVoteTimer(room);
+      clearFinalVoteTimer(room);
       rooms.delete(code);
     }
   }
@@ -492,6 +566,19 @@ async function startServer() {
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
 
+  // Keep-alive ping every 25s so Render's load balancer never drops idle audience/host connections
+  const heartbeatInterval = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.ping();
+      }
+    }
+  }, 25_000);
+
+  wss.on('close', () => {
+    clearInterval(heartbeatInterval);
+  });
+
   wss.on('connection', (ws, req) => {
     const url = new URL(req.url || '/ws', `http://${req.headers.host || 'localhost'}`);
     const roleParam = url.searchParams.get('role');
@@ -536,9 +623,6 @@ async function startServer() {
   server.listen(PORT, '0.0.0.0', () => {
     const url = `http://localhost:${PORT}`;
     console.log(`\n  ➜  Local:   ${url}\n`);
-    if (!IS_PROD && process.env.NO_OPEN !== 'true') {
-      exec(`start "" "${url}"`);
-    }
   });
 }
 

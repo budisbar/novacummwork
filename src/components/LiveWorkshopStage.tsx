@@ -1,17 +1,24 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
+  CheckCircle2,
   Clock,
+  Maximize2,
+  Minimize2,
   QrCode,
   RotateCcw,
   Sparkles,
 } from 'lucide-react';
 import {
+  FINAL_QUESTION,
+  FINAL_QUESTION_OPTIONS,
+  FINAL_REVEAL_LABEL,
+  FINAL_REVEAL_SOURCES,
+  FINAL_REVEAL_TAKEAWAY,
   STORY_NODES,
   StoryEnding,
   StoryScene,
-  WELLBEING_PLEDGES,
 } from '../data/storyData';
 import { getAvatarById } from '../data/avatars';
 import type { ChoiceId, RoomSnapshot } from '../shared/workshopProtocol';
@@ -24,6 +31,10 @@ interface LiveWorkshopStageProps {
   onCloseVoting: (fallbackChoice?: ChoiceId) => void;
   onManualChoose: (choiceId: ChoiceId) => void;
   onNextScene: () => void;
+  onOpenFinalVote: () => void;
+  onCloseFinalVote: () => void;
+  onRevealFinalAnswer: () => void;
+  onBackToEnding: () => void;
   onRestart: (toLobby?: boolean) => void;
 }
 
@@ -59,46 +70,70 @@ export function LiveWorkshopStage({
   onCloseVoting,
   onManualChoose,
   onNextScene,
+  onOpenFinalVote,
+  onCloseFinalVote,
+  onRevealFinalAnswer,
+  onBackToEnding,
   onRestart,
 }: LiveWorkshopStageProps) {
   const node = STORY_NODES[room.currentNodeId];
-  const [endingTab, setEndingTab] = useState<'verdict' | 'pledge'>('verdict');
+  const stageRef = useRef<HTMLElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  // Tick smoothly while the 20s voting countdown is running
   useEffect(() => {
-    if (room.phase !== 'voting' || !room.votingEndsAt) return;
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.currentTarget.blur();
+    try {
+      if (!document.fullscreenElement && stageRef.current) {
+        await stageRef.current.requestFullscreen();
+      } else if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      }
+    } catch {
+      setIsFullscreen((prev) => !prev);
+    }
+  };
+
+  const activeEndsAt =
+    room.phase === 'voting'
+      ? room.votingEndsAt
+      : room.phase === 'ending' && room.finalQuestionStage === 'voting'
+      ? room.finalVotingEndsAt
+      : null;
+
+  // Tick smoothly while any 20s voting countdown is running
+  useEffect(() => {
+    if (!activeEndsAt) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 150);
     return () => window.clearInterval(id);
-  }, [room.phase, room.votingEndsAt]);
-
-  // Reset ending tab whenever a new ending is entered
-  useEffect(() => {
-    if (room.phase === 'ending') {
-      setEndingTab('verdict');
-    }
-  }, [room.phase, room.currentNodeId]);
+  }, [activeEndsAt]);
 
   // Presenter keyboard controls:
-  // - Scene screen (watching): Space or ArrowRight opens the 20s vote
-  // - After vote (consequence): Space or ArrowRight advances to next scene or ending
-  // - Voting screen: 1/2 manual fallback; timer or "Close vote now" closes the vote
+  // - ArrowRight ALWAYS works (even if a button was just clicked!)
+  // - Space / Enter work whenever focus isn't inside an input/textarea/select or button
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName)) return;
+      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
 
-      if (
-        room.phase === 'watching' &&
-        (event.key === ' ' || event.key === 'ArrowRight' || event.key === 'Enter')
-      ) {
+      const isButtonFocused = target?.tagName === 'BUTTON';
+      const isAdvanceKey =
+        event.key === 'ArrowRight' ||
+        (!isButtonFocused && (event.key === ' ' || event.key === 'Enter'));
+
+      if (room.phase === 'watching' && isAdvanceKey) {
         event.preventDefault();
         onOpenVoting();
-      } else if (
-        room.phase === 'consequence' &&
-        (event.key === ' ' || event.key === 'ArrowRight' || event.key === 'Enter')
-      ) {
+      } else if (room.phase === 'consequence' && isAdvanceKey) {
         event.preventDefault();
         onNextScene();
       } else if (room.phase === 'voting') {
@@ -109,28 +144,78 @@ export function LiveWorkshopStage({
           event.preventDefault();
           onManualChoose('option2');
         }
-      } else if (
-        room.phase === 'ending' &&
-        endingTab === 'verdict' &&
-        (event.key === ' ' || event.key === 'ArrowRight' || event.key === 'Enter')
-      ) {
-        event.preventDefault();
-        setEndingTab('pledge');
+      } else if (room.phase === 'ending' && isAdvanceKey) {
+        if (room.finalQuestionStage === 'hidden') {
+          event.preventDefault();
+          onOpenFinalVote();
+        } else if (room.finalQuestionStage === 'results') {
+          event.preventDefault();
+          onRevealFinalAnswer();
+        }
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [room.phase, endingTab, onOpenVoting, onNextScene, onManualChoose]);
+  }, [
+    room.phase,
+    room.finalQuestionStage,
+    onOpenVoting,
+    onNextScene,
+    onManualChoose,
+    onOpenFinalVote,
+    onRevealFinalAnswer,
+  ]);
 
   if (!node) return null;
 
-  // ENDING VIEW (Fits 100% inside one viewport with zero scrolling — conclusion image + immediate Wellbeing Vote button!)
+  const fullscreenButton = (
+    <button
+      type="button"
+      onClick={toggleFullscreen}
+      aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+      title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen projector mode'}
+      className={`absolute bottom-4 right-4 z-30 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-[#0B0D11]/70 text-white/80 backdrop-blur-md transition-opacity hover:bg-[#1B202B] hover:text-white ${
+        isFullscreen ? 'opacity-0 hover:opacity-100 focus:opacity-100' : 'opacity-45 hover:opacity-100'
+      }`}
+    >
+      {isFullscreen ? (
+        <Minimize2 className="h-4 w-4" aria-hidden="true" />
+      ) : (
+        <Maximize2 className="h-4 w-4" aria-hidden="true" />
+      )}
+    </button>
+  );
+
+  const stageShellClass = `relative w-full overflow-hidden bg-black ${
+    isFullscreen
+      ? 'fixed inset-0 z-50 h-screen w-screen'
+      : 'h-[calc(100vh-65px)] min-h-[560px]'
+  }`;
+
+  // ENDING VIEW (Conclusion Image + Final Question Vote -> Results -> Green Answer Reveal, Uninterrupted Fullscreen!)
   if (node.type === 'ending') {
     const accent = VERDICT_ACCENTS[node.outcomeKey];
-    const totalPledges = room.totalPledges || 0;
+    const stage = room.finalQuestionStage || 'hidden';
+    const isFinalQuestionOpen = stage !== 'hidden';
+    const isFinalVoting = stage === 'voting';
+    const isFinalResults = stage === 'results';
+    const isFinalReveal = stage === 'reveal';
+    const totalFinalVotes = room.totalFinalVotes || 0;
+
+    const finalRemainingMs = room.finalVotingEndsAt
+      ? Math.max(0, room.finalVotingEndsAt - nowMs)
+      : 0;
+    const finalRemainingSec = Math.ceil(finalRemainingMs / 1000);
+    const finalTimerPct =
+      room.finalVotingEndsAt && room.finalVotingDurationSec > 0
+        ? Math.max(
+            0,
+            Math.min(100, (finalRemainingMs / (room.finalVotingDurationSec * 1000)) * 100),
+          )
+        : 0;
 
     return (
-      <section className="relative flex h-[calc(100vh-65px)] min-h-[560px] w-full flex-col overflow-hidden bg-black">
+      <section ref={stageRef} className={`${stageShellClass} flex flex-col`}>
         {/* Full-Bleed Conclusion Image Background with Very Slow Zoom */}
         <motion.div
           key={`ending-bg-${node.id}`}
@@ -143,12 +228,12 @@ export function LiveWorkshopStage({
             src={node.image}
             alt={node.imageAlt}
             className={`h-full w-full object-cover object-center transition-[filter] duration-500 ${
-              endingTab === 'pledge' ? 'brightness-[0.28]' : 'brightness-[0.72]'
+              isFinalQuestionOpen ? 'brightness-[0.26]' : 'brightness-[0.72]'
             }`}
           />
         </motion.div>
 
-        {/* Smooth Scrims for Back-Row Readability */}
+        {/* Smooth Scrims */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-black/80 via-black/35 to-transparent"
@@ -160,17 +245,17 @@ export function LiveWorkshopStage({
 
         {/* Single Non-Scrolling Full-Height Content Layer */}
         <div className="relative z-10 flex h-full w-full flex-col justify-between gap-3 px-6 py-4 sm:px-10 sm:py-5">
-          {/* Top: Blended Transparent Stress & Promotion Bars + Clean Top Actions */}
-          <div className="flex flex-col gap-3">
-            <WellBeingHUD stats={room.stats} />
+          {/* Top: Blended Stress & Promotion Bars + Clean Switcher */}
+          <div className="flex flex-col gap-2.5">
+            {!isFinalQuestionOpen && <WellBeingHUD stats={room.stats} />}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex rounded-xl border border-white/20 bg-[#0B0D11]/75 p-1 backdrop-blur-md">
                 <button
                   type="button"
-                  onClick={() => setEndingTab('verdict')}
+                  onClick={onBackToEnding}
                   className={`rounded-lg px-4 py-1.5 text-xs font-bold transition-colors sm:text-sm ${
-                    endingTab === 'verdict'
+                    !isFinalQuestionOpen
                       ? 'bg-amber-400 text-[#0B0D11]'
                       : 'text-white hover:bg-white/10'
                   }`}
@@ -179,15 +264,17 @@ export function LiveWorkshopStage({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEndingTab('pledge')}
+                  onClick={() => {
+                    if (!isFinalQuestionOpen) onOpenFinalVote();
+                  }}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-bold transition-colors sm:text-sm ${
-                    endingTab === 'pledge'
+                    isFinalQuestionOpen
                       ? 'bg-emerald-400 text-[#0B0D11]'
                       : 'text-white hover:bg-white/10'
                   }`}
                 >
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  2. Wellbeing Vote ({totalPledges})
+                  2. Final Question
                 </button>
               </div>
 
@@ -212,14 +299,13 @@ export function LiveWorkshopStage({
             </div>
           </div>
 
-          {endingTab === 'verdict' ? (
+          {!isFinalQuestionOpen ? (
             <motion.div
               key="verdict-overlay"
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               className="mt-auto flex flex-col gap-4 pb-1"
             >
-              {/* Conclusion Title + Status Right Over the Ending Image */}
               <div>
                 <p
                   style={{ fontSize: 'clamp(1.1rem, 2.8vh, 2rem)' }}
@@ -235,7 +321,6 @@ export function LiveWorkshopStage({
                 </h1>
               </div>
 
-              {/* Compact High-Contrast Row: Lesson + Question + Immediate Wellbeing Vote CTA (Zero Scrolling!) */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
                 <div
                   className={`flex items-center rounded-2xl border-2 px-5 py-4 backdrop-blur-md lg:col-span-5 ${accent.borderClass} ${accent.bgClass}`}
@@ -262,90 +347,174 @@ export function LiveWorkshopStage({
                 <div className="flex lg:col-span-3">
                   <button
                     type="button"
-                    onClick={() => setEndingTab('pledge')}
+                    onClick={onOpenFinalVote}
                     style={{ fontSize: 'clamp(1.15rem, 2.7vh, 1.85rem)' }}
                     className="inline-flex w-full items-center justify-center gap-2.5 rounded-2xl bg-emerald-400 px-6 py-4 font-extrabold text-[#0B0D11] shadow-2xl transition-transform hover:scale-[1.02] hover:bg-emerald-300"
                   >
                     <Sparkles className="h-6 w-6 shrink-0" aria-hidden="true" />
-                    Wellbeing Vote
+                    Final Question
                   </button>
                 </div>
               </div>
             </motion.div>
           ) : (
             <motion.div
-              key="pledge-card"
+              key="final-question-panel"
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="my-auto flex flex-col justify-between gap-6 rounded-3xl border-2 border-emerald-400/45 bg-[#0B0D11]/92 p-6 shadow-2xl backdrop-blur-xl sm:p-8"
+              className="my-auto flex flex-col justify-between gap-5 rounded-3xl border-2 border-white/25 bg-[#0B0D11]/94 p-6 shadow-2xl backdrop-blur-xl sm:p-8"
             >
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/15 pb-4">
+              {/* Question Header + Vote Count / 20s Timer */}
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <h2
-                  style={{ fontSize: 'clamp(1.9rem, 5.5vh, 4rem)' }}
-                  className="font-display font-bold leading-tight text-white"
+                  style={{ fontSize: 'clamp(1.85rem, 5.2vh, 3.8rem)' }}
+                  className="max-w-[78%] font-display font-bold leading-[1.1] tracking-tight text-white"
                 >
-                  Which tool would you use first?
+                  {FINAL_QUESTION}
                 </h2>
 
-                <div className="rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-5 py-2 font-mono">
+                <div className="flex items-center gap-3 font-mono font-extrabold tabular-nums">
                   <span
-                    style={{ fontSize: 'clamp(1.5rem, 3.8vh, 2.8rem)' }}
-                    className="font-extrabold text-emerald-300 tabular-nums"
+                    style={{ fontSize: 'clamp(1.15rem, 2.9vh, 2.1rem)' }}
+                    className="rounded-2xl border border-white/20 bg-white/10 px-4 py-2 leading-none text-white"
                   >
-                    {totalPledges}
+                    {totalFinalVotes} {totalFinalVotes === 1 ? 'vote' : 'votes'}
                   </span>
-                  <span
-                    style={{ fontSize: 'clamp(1.05rem, 2.4vh, 1.65rem)' }}
-                    className="ml-2 font-semibold text-white"
-                  >
-                    votes
-                  </span>
+                  {isFinalVoting && room.finalVotingEndsAt && (
+                    <span
+                      style={{ fontSize: 'clamp(1.3rem, 3.4vh, 2.5rem)' }}
+                      className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 leading-none ${
+                        finalRemainingSec <= 5
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-amber-400 text-[#0B0D11]'
+                      }`}
+                    >
+                      <Clock className="h-[0.95em] w-[0.95em]" aria-hidden="true" />
+                      {finalRemainingSec}s
+                    </span>
+                  )}
                 </div>
               </div>
 
+              {/* 20s Countdown Bar (shown while voting) */}
+              {isFinalVoting && (
+                <div className="h-3 w-full overflow-hidden rounded-full bg-white/20">
+                  <div
+                    className={`h-full transition-[width] duration-150 ${
+                      finalRemainingSec <= 5 ? 'bg-rose-400' : 'bg-amber-400'
+                    }`}
+                    style={{ width: `${room.finalVotingEndsAt ? finalTimerPct : 100}%` }}
+                  />
+                </div>
+              )}
+
+              {/* 3 Big Readable Option Cards Side by Side */}
               <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-                {WELLBEING_PLEDGES.map((pledge) => {
-                  const count = room.pledges?.[pledge.id] ?? 0;
-                  const pct = totalPledges > 0 ? Math.round((count / totalPledges) * 100) : 0;
+                {FINAL_QUESTION_OPTIONS.map((option) => {
+                  const count = room.finalVotes?.[option.id] ?? 0;
+                  const pct =
+                    totalFinalVotes > 0 ? Math.round((count / totalFinalVotes) * 100) : 0;
+                  const votersForOpt = (room.participants || []).filter(
+                    (p) => p.currentFinalVote === option.id,
+                  );
+
+                  const isWinnerReveal = isFinalReveal && option.isCorrect;
+                  const isDimmedReveal = isFinalReveal && !option.isCorrect;
 
                   return (
                     <div
-                      key={pledge.id}
-                      className="flex flex-col justify-between gap-5 rounded-3xl border-2 border-white/20 bg-[#171A21] p-5 sm:p-6"
+                      key={option.id}
+                      className={`flex flex-col justify-between gap-4 rounded-3xl border-2 p-5 transition-all duration-300 sm:p-6 ${
+                        isWinnerReveal
+                          ? 'border-emerald-400 bg-emerald-500/20 shadow-2xl shadow-emerald-500/20'
+                          : isDimmedReveal
+                          ? 'border-white/10 bg-[#151922]/75 opacity-55'
+                          : 'border-white/25 bg-[#151922]'
+                      }`}
                     >
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
+                      {/* Top Row: Large Number ("1" / "2" / "3") + Optional Green Label + Live Percentage */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
                           <span
-                            style={{ fontSize: 'clamp(0.95rem, 2.3vh, 1.55rem)' }}
-                            className="rounded-xl bg-amber-400 px-3 py-1 font-mono font-extrabold text-[#0B0D11]"
+                            style={{
+                              fontSize: 'clamp(1.5rem, 4vh, 3rem)',
+                              height: 'clamp(2.7rem, 6vh, 4.4rem)',
+                              width: 'clamp(2.7rem, 6vh, 4.4rem)',
+                            }}
+                            className={`inline-flex shrink-0 items-center justify-center rounded-2xl font-mono font-extrabold leading-none ${
+                              isWinnerReveal
+                                ? 'bg-emerald-400 text-[#0B0D11]'
+                                : 'bg-white text-[#0B0D11]'
+                            }`}
                           >
-                            {pledge.code}
+                            {option.keyHint}
                           </span>
+
+                          {isWinnerReveal && (
+                            <span
+                              style={{ fontSize: 'clamp(0.9rem, 2.2vh, 1.5rem)' }}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-400 px-3 py-1.5 font-bold leading-none text-[#0B0D11] shadow-md"
+                            >
+                              <CheckCircle2 className="h-[1em] w-[1em] shrink-0" aria-hidden="true" />
+                              {FINAL_REVEAL_LABEL}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-baseline gap-2 font-mono tabular-nums">
                           <span
                             style={{ fontSize: 'clamp(1.9rem, 5vh, 3.6rem)' }}
-                            className="font-mono font-extrabold leading-none text-emerald-300 tabular-nums"
+                            className={`font-extrabold leading-none ${
+                              isWinnerReveal ? 'text-emerald-300' : 'text-amber-300'
+                            }`}
                           >
                             {pct}%
                           </span>
+                          <span
+                            style={{ fontSize: 'clamp(0.95rem, 2.4vh, 1.65rem)' }}
+                            className="font-bold leading-none text-white/90"
+                          >
+                            ({count})
+                          </span>
                         </div>
-                        <h3
-                          style={{ fontSize: 'clamp(1.3rem, min(3.8vh, 2.1vw), 2.5rem)' }}
-                          className="font-display font-bold leading-tight text-white"
-                        >
-                          {pledge.title}
-                        </h3>
                       </div>
 
+                      {/* Large Bold Option Text */}
+                      <p
+                        style={{ fontSize: 'clamp(1.15rem, min(3.25vh, 1.85vw), 2.25rem)' }}
+                        className="font-bold leading-[1.2] text-white"
+                      >
+                        {option.label}
+                      </p>
+
+                      {/* Live Voter Avatars + Thick Progress Bar */}
                       <div className="space-y-2.5">
-                        <p
-                          style={{ fontSize: 'clamp(1rem, 2.4vh, 1.65rem)' }}
-                          className="font-mono font-bold text-emerald-300 tabular-nums"
-                        >
-                          {count} {count === 1 ? 'vote' : 'votes'}
-                        </p>
+                        {votersForOpt.length > 0 && (
+                          <div className="flex items-center -space-x-2 overflow-hidden py-0.5">
+                            {votersForOpt.slice(0, 10).map((v) => {
+                              const av = getAvatarById(v.avatarId);
+                              return (
+                                <img
+                                  key={v.clientId}
+                                  src={av.svgDataUri}
+                                  alt={av.name}
+                                  className="inline-block h-8 w-8 rounded-full ring-2 ring-[#0B0D11]"
+                                />
+                              );
+                            })}
+                            {votersForOpt.length > 10 && (
+                              <span className="ml-3 inline-flex h-7 items-center rounded-full bg-white/20 px-2.5 font-mono text-xs font-bold text-white">
+                                +{votersForOpt.length - 10}
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         <div className="h-3.5 w-full overflow-hidden rounded-full bg-white/15">
                           <div
-                            className="h-full rounded-full bg-emerald-400 transition-all duration-300"
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              isWinnerReveal ? 'bg-emerald-400' : 'bg-amber-400'
+                            }`}
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -354,9 +523,63 @@ export function LiveWorkshopStage({
                   );
                 })}
               </div>
+
+              {/* Bottom Stage Control OR Big Answer Reveal Banner */}
+              {isFinalVoting && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onCloseFinalVote();
+                    }}
+                    style={{ fontSize: 'clamp(1rem, 2.4vh, 1.5rem)' }}
+                    className="rounded-2xl bg-amber-400 px-6 py-3 font-bold text-[#0B0D11] shadow-lg transition-transform hover:scale-[1.02] hover:bg-amber-300"
+                  >
+                    Close vote now
+                  </button>
+                </div>
+              )}
+
+              {isFinalResults && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onRevealFinalAnswer();
+                    }}
+                    style={{ fontSize: 'clamp(1.05rem, 2.6vh, 1.7rem)' }}
+                    className="inline-flex items-center gap-2.5 rounded-2xl bg-emerald-400 px-7 py-3.5 font-extrabold text-[#0B0D11] shadow-xl transition-transform hover:scale-[1.02] hover:bg-emerald-300"
+                  >
+                    Reveal Answer
+                    <ArrowRight className="h-[1.1em] w-[1.1em]" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
+              {isFinalReveal && (
+                <motion.div
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3 }}
+                  className="rounded-2xl border-2 border-emerald-400/60 bg-emerald-500/15 px-6 py-4 text-center"
+                >
+                  <p
+                    style={{ fontSize: 'clamp(1.45rem, 4vh, 2.9rem)' }}
+                    className="font-display font-bold leading-snug text-white"
+                  >
+                    {FINAL_REVEAL_TAKEAWAY}
+                  </p>
+                  <p className="mt-2 font-sans text-xs font-medium text-slate-300 sm:text-sm">
+                    {FINAL_REVEAL_SOURCES}
+                  </p>
+                </motion.div>
+              )}
             </motion.div>
           )}
         </div>
+        {fullscreenButton}
       </section>
     );
   }
@@ -403,7 +626,7 @@ export function LiveWorkshopStage({
             >
               {room.totalVotes} {room.totalVotes === 1 ? 'vote' : 'votes'}
             </span>
-            {room.votingEndsAt && (
+            {room.votingEndsAt ? (
               <span
                 style={{ fontSize: 'clamp(1.4rem, 3.8vh, 2.8rem)' }}
                 className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2 leading-none ${
@@ -414,6 +637,13 @@ export function LiveWorkshopStage({
               >
                 <Clock className="h-[0.95em] w-[0.95em]" aria-hidden="true" />
                 {remainingSec}s
+              </span>
+            ) : (
+              <span
+                style={{ fontSize: 'clamp(1.25rem, 3.2vh, 2.3rem)' }}
+                className="rounded-2xl bg-amber-400 px-4 py-2 leading-none text-[#0B0D11]"
+              >
+                Time’s up
               </span>
             )}
           </div>
@@ -529,7 +759,7 @@ export function LiveWorkshopStage({
           })}
         </div>
 
-        {/* Clean Close Vote Now Action (No small grey clutter) */}
+        {/* Clean Close Vote Now Action */}
         <div className="flex justify-end">
           <button
             type="button"
@@ -546,17 +776,17 @@ export function LiveWorkshopStage({
       <div className="rounded-3xl border-2 border-white/25 bg-[#0B0D11]/94 p-7 shadow-2xl backdrop-blur-xl sm:p-10">
         <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-center">
           <div className="space-y-5">
-            {/* Large Winning Option Pill */}
             <div className="flex flex-wrap items-center gap-3">
               <span
                 style={{ fontSize: 'clamp(1.25rem, 3.2vh, 2.3rem)' }}
                 className="rounded-2xl bg-amber-400 px-5 py-1.5 font-mono font-extrabold text-[#0B0D11]"
               >
-                Option {winningChoice.keyHint} Won
+                {room.lastResolution.wasTie
+                  ? `Tie-Breaker · Option ${winningChoice.keyHint} Won`
+                  : `Option ${winningChoice.keyHint} Won`}
               </span>
             </div>
 
-            {/* Large Bold One-Line Summary */}
             <h2
               style={{ fontSize: 'clamp(1.9rem, 5.2vh, 3.8rem)' }}
               className="font-display font-bold leading-[1.15] text-white"
@@ -564,7 +794,6 @@ export function LiveWorkshopStage({
               {winningChoice.consequenceTitle}
             </h2>
 
-            {/* Large High-Contrast Lesson */}
             <p
               style={{ fontSize: 'clamp(1.3rem, 3.3vh, 2.35rem)' }}
               className="max-w-5xl font-semibold leading-snug text-white"
@@ -588,7 +817,7 @@ export function LiveWorkshopStage({
     ) : null;
 
   return (
-    <section className="w-full">
+    <section ref={stageRef} className={stageShellClass}>
       <CinemaPlayer
         sceneId={scene.id}
         image={scene.image}
@@ -606,6 +835,7 @@ export function LiveWorkshopStage({
         }
         decisionOverlay={decisionOverlay}
       />
+      {fullscreenButton}
     </section>
   );
 }

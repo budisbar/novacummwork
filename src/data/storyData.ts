@@ -63,39 +63,44 @@ export interface StoryEnding {
 
 export type StoryNode = StoryScene | StoryEnding;
 
-export type PledgeId = 'disconnect' | 'reset_1on1' | 'eap_day';
+export type FinalOptionId = 'option1' | 'option2' | 'option3';
 
-export interface WellbeingPledgeOption {
-  id: PledgeId;
-  code: string;
-  title: string;
-  shortTag: string;
-  description: string;
+export interface FinalQuestionOption {
+  id: FinalOptionId;
+  keyHint: '1' | '2' | '3';
+  label: string;
+  isCorrect: boolean;
 }
 
-export const WELLBEING_PLEDGES: WellbeingPledgeOption[] = [
+export const FINAL_QUESTION = 'Which of these helps the most against burnout?';
+
+export const FINAL_QUESTION_OPTIONS: FinalQuestionOption[] = [
   {
-    id: 'disconnect',
-    code: 'Tool 1',
-    title: 'Right to disconnect after 7 PM',
-    shortTag: 'No work messages after 7 PM',
-    description: 'No work messages after 7 PM, unless it is a real emergency.',
+    id: 'option1',
+    keyHint: '1',
+    label: 'A meditation and wellbeing app for every employee',
+    isCorrect: false,
   },
   {
-    id: 'reset_1on1',
-    code: 'Tool 2',
-    title: 'Weekly 15-minute check-in with your manager',
-    shortTag: 'Agree on what matters most',
-    description: 'A weekly 15-minute check-in with your manager to agree on what matters most.',
+    id: 'option2',
+    keyHint: '2',
+    label: 'Free sessions with a psychologist',
+    isCorrect: false,
   },
   {
-    id: 'eap_day',
-    code: 'Tool 3',
-    title: 'Free, confidential psychologist + recovery day',
-    shortTag: 'Confidential support & recovery day',
-    description: 'Free, confidential psychologist sessions and one recovery day when you need it.',
+    id: 'option3',
+    keyHint: '3',
+    label:
+      'Fix the work itself: realistic workloads, no messages after 7 PM, and a weekly check-in with your manager',
+    isCorrect: true,
   },
 ];
+
+export const FINAL_REVEAL_LABEL = 'Helps the most';
+export const FINAL_REVEAL_TAKEAWAY =
+  "Burnout isn't fixed by changing the person. It's fixed by changing the work.";
+export const FINAL_REVEAL_SOURCES =
+  'Sources: University of Oxford (2024), JAMA Internal Medicine (2017), WHO (2022)';
 
 export const INITIAL_STATS: WellBeingStats = {
   stress: 60,

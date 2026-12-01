@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PledgeId } from '../data/storyData';
+import type { FinalOptionId } from '../data/storyData';
 import type {
   ChoiceId,
   ClientMessage,
@@ -27,7 +27,7 @@ export interface UseWorkshopRoomResult {
   error: string | null;
   send: (msg: ClientMessage) => void;
   castVote: (choiceId: ChoiceId) => void;
-  castPledge: (pledgeId: PledgeId) => void;
+  castFinalVote: (optionId: FinalOptionId) => void;
   selectAvatar: (avatarId: string) => void;
 }
 
@@ -106,8 +106,29 @@ export function useWorkshopRoom(
 
     connect();
 
+    // Instantly reconnect if a student wakes up their phone or switches back to the browser tab
+    const handleWake = () => {
+      if (cancelled) return;
+      const ws = wsRef.current;
+      if (!ws || ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) {
+        if (reconnectTimerRef.current !== null) {
+          window.clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = null;
+        }
+        attempt = 0;
+        connect();
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') handleWake();
+    };
+    window.addEventListener('online', handleWake);
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
       cancelled = true;
+      window.removeEventListener('online', handleWake);
+      document.removeEventListener('visibilitychange', handleVisibility);
       if (reconnectTimerRef.current !== null) {
         window.clearTimeout(reconnectTimerRef.current);
       }
@@ -134,10 +155,10 @@ export function useWorkshopRoom(
     [send],
   );
 
-  const castPledge = useCallback(
-    (pledgeId: PledgeId) => {
-      setRoom((prev) => (prev ? { ...prev, myPledge: pledgeId } : prev));
-      send({ type: 'audience:pledge', pledgeId });
+  const castFinalVote = useCallback(
+    (optionId: FinalOptionId) => {
+      setRoom((prev) => (prev ? { ...prev, myFinalVote: optionId } : prev));
+      send({ type: 'audience:final_vote', optionId });
     },
     [send],
   );
@@ -150,5 +171,5 @@ export function useWorkshopRoom(
     [send],
   );
 
-  return { room, connected, error, send, castVote, castPledge, selectAvatar };
+  return { room, connected, error, send, castVote, castFinalVote, selectAvatar };
 }

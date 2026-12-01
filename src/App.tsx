@@ -167,6 +167,10 @@ export default function App() {
             onCloseVoting={(fallbackChoice) => send({ type: 'host:close_voting', fallbackChoice })}
             onManualChoose={(choiceId) => send({ type: 'host:manual_choose', choiceId })}
             onNextScene={() => send({ type: 'host:next_scene' })}
+            onOpenFinalVote={() => send({ type: 'host:open_final_vote', durationSec: 20 })}
+            onCloseFinalVote={() => send({ type: 'host:close_final_vote' })}
+            onRevealFinalAnswer={() => send({ type: 'host:reveal_final_answer' })}
+            onBackToEnding={() => send({ type: 'host:back_to_ending' })}
             onRestart={(toLobby) => send({ type: 'host:restart', toLobby })}
           />
         )}

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { BookOpen, Maximize2, Minimize2 } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import type { SceneAtmosphere } from '../data/storyData';
 import { AtmosphereCanvas } from './AtmosphereCanvas';
 
@@ -29,40 +29,11 @@ export function CinemaPlayer({
   hudOverlay,
   decisionOverlay,
 }: CinemaPlayerProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    };
-    document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
-
-  const toggleFullscreen = async () => {
-    try {
-      if (!document.fullscreenElement && containerRef.current) {
-        await containerRef.current.requestFullscreen();
-      } else if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      }
-    } catch {
-      setIsFullscreen((prev) => !prev);
-    }
-  };
-
   const isBroken = brokenSrc === image;
 
   return (
-    <div
-      ref={containerRef}
-      className={`relative w-full overflow-hidden bg-black ${isFullscreen
-          ? 'fixed inset-0 z-50 h-screen w-screen rounded-none border-0'
-          : 'h-[calc(100vh-65px)] min-h-[560px]'
-        }`}
-    >
+    <div className="relative h-full w-full overflow-hidden bg-black">
       {/* Scene Image with Very Slow Subtle Zoom */}
       <motion.div
         key={sceneId}
@@ -77,8 +48,9 @@ export function CinemaPlayer({
             alt={imageAlt}
             referrerPolicy="no-referrer"
             onError={() => setBrokenSrc(image)}
-            className={`h-full w-full object-cover object-center transition-[filter] duration-500 ${isDecisionHold ? 'brightness-[0.38] contrast-[1.08]' : 'brightness-90'
-              }`}
+            className={`h-full w-full object-cover object-center transition-[filter] duration-500 ${
+              isDecisionHold ? 'brightness-[0.38] contrast-[1.08]' : 'brightness-90'
+            }`}
           />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#1C212C] via-[#151922] to-[#111318] p-8 text-center">
@@ -107,36 +79,19 @@ export function CinemaPlayer({
 
       {/* Full-Height Structured Overlay Layer (Static Full-Width HUD pinned top, Content below) */}
       <div className="relative z-10 flex h-full w-full flex-col justify-between gap-4 px-5 py-4 sm:px-8 sm:py-5 lg:px-10 lg:py-6">
-        {/* Top Row: Completely Static Full-Width Stress & Promotion Bars */}
+        {/* Top Row: Completely Static Blended Stress & Promotion Bars */}
         <div className="w-full shrink-0">{hudOverlay}</div>
-
-        {/* Discreet Corner Fullscreen Toggle (hover-only in fullscreen, never pushes HUD) */}
-        <button
-          type="button"
-          onClick={toggleFullscreen}
-          aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-          title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen projector mode'}
-          className={`absolute bottom-4 right-4 z-30 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-[#0B0D11]/70 text-white/80 backdrop-blur-md transition-opacity hover:bg-[#1B202B] hover:text-white ${
-            isFullscreen ? 'opacity-0 hover:opacity-100 focus:opacity-100' : 'opacity-45 hover:opacity-100'
-          }`}
-        >
-          {isFullscreen ? (
-            <Minimize2 className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Maximize2 className="h-4 w-4" aria-hidden="true" />
-          )}
-        </button>
 
         {/* Bottom / Center Content Area */}
         <div className="flex flex-1 flex-col justify-end pb-1">
-          <AnimatePresence mode="wait">
+          <AnimatePresence>
             {!isDecisionHold ? (
               <motion.div
                 key={`still-caption-${sceneId}`}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
-                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                 className="pointer-events-none max-w-6xl space-y-2 pb-2"
               >
                 <p

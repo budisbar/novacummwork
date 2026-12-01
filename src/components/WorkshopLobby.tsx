@@ -225,7 +225,10 @@ export function WorkshopLobby({
               </span>
               <button
                 type="button"
-                onClick={() => setIntroStep('hr')}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setIntroStep('hr');
+                }}
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-amber-400/40 hover:text-white"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
