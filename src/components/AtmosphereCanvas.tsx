@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { SceneAtmosphere } from '../utils/sound';
+import type { SceneAtmosphere } from '../data/storyData';
 
 interface AtmosphereCanvasProps {
   atmosphere: SceneAtmosphere;

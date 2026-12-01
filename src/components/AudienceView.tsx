@@ -26,6 +26,7 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
     initialRoomCode ? initialRoomCode.toUpperCase() : null,
   );
   const [codeInput, setCodeInput] = useState<string>(initialRoomCode?.toUpperCase() || '');
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [voteAlertFlash, setVoteAlertFlash] = useState<boolean>(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState<boolean>(false);
   const prevPhaseRef = useRef<string | null>(null);
@@ -34,6 +35,14 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
     activeCode,
     'audience',
   );
+
+  // Tick smoothly while the 20s voting countdown is running
+  useEffect(() => {
+    if (!room || room.phase !== 'voting' || !room.votingEndsAt) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [room]);
 
   // Vibrate phone & flash border the instant voting or final pledge opens!
   useEffect(() => {
@@ -126,6 +135,9 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
   }
 
   const node = STORY_NODES[room.currentNodeId];
+  const remainingSec = room.votingEndsAt
+    ? Math.max(0, Math.ceil((room.votingEndsAt - nowMs) / 1000))
+    : null;
   const pct1 = room.totalVotes > 0 ? Math.round((room.votes.option1 / room.totalVotes) * 100) : 0;
   const pct2 = room.totalVotes > 0 ? 100 - pct1 : 0;
   const totalPledges = room.totalPledges || 0;
@@ -317,9 +329,20 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
         {room.phase === 'voting' && node && node.type === 'scene' && (
           <div className="space-y-4">
             <div className="space-y-1 text-center">
-              <span className="text-xs font-semibold text-amber-400">
-                {(node as StoryScene).actLabel} · {(node as StoryScene).title}
-              </span>
+              <div className="flex items-center justify-center gap-2 text-xs">
+                <span className="font-semibold text-amber-400">
+                  {(node as StoryScene).actLabel} · {(node as StoryScene).title}
+                </span>
+                {remainingSec !== null && (
+                  <span
+                    className={`font-mono font-bold tabular-nums ${
+                      remainingSec <= 5 ? 'text-rose-400' : 'text-slate-200'
+                    }`}
+                  >
+                    · {remainingSec}s
+                  </span>
+                )}
+              </div>
               <h1 className="font-display text-2xl font-semibold text-white">
                 {(node as StoryScene).promptQuestion}
               </h1>

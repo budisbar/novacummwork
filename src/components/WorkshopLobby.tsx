@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -7,7 +7,6 @@ import {
   FileSpreadsheet,
   Play,
   Smartphone,
-  Sparkles,
   Users,
 } from 'lucide-react';
 import { SCENE_IMAGES } from '../data/storyData';
@@ -33,8 +32,27 @@ export function WorkshopLobby({
   onOpenPhonePreview,
 }: WorkshopLobbyProps) {
   const [copied, setCopied] = useState(false);
-  const [showBoringHrSlide, setShowBoringHrSlide] = useState(false);
+  const [introStep, setIntroStep] = useState<'none' | 'hr' | 'teaser'>('none');
   const [qrFullscreen, setQrFullscreen] = useState(false);
+
+  // Allow keyboard navigation (Space, Enter, ArrowRight / ArrowLeft, Escape) during the intro sequence
+  useEffect(() => {
+    if (introStep === 'none') return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        setIntroStep((prev) => (prev === 'hr' ? 'teaser' : 'none'));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setIntroStep((prev) => (prev === 'teaser' ? 'hr' : 'none'));
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setIntroStep('none');
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [introStep]);
 
   const handleCopy = async () => {
     try {
@@ -51,7 +69,7 @@ export function WorkshopLobby({
       {/* Subtle Background Cinema Glow */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden opacity-25">
         <img
-          src={SCENE_IMAGES.vergeDesk}
+          src={SCENE_IMAGES.intro}
           alt=""
           className="h-full w-full scale-105 object-cover blur-xl"
         />
@@ -103,91 +121,90 @@ export function WorkshopLobby({
         )}
       </AnimatePresence>
 
-      {/* Idea A: Clean "Boring HR Slide" Hook Modal */}
-      <AnimatePresence>
-        {showBoringHrSlide && (
+      {/* Presentation Intro Sequence: Click 1 = HR Slide -> Click 2 = Dark Teaser Screen -> Click 3 = QR Lobby */}
+      <AnimatePresence mode="wait">
+        {introStep === 'hr' && (
           <motion.div
+            key="intro-hr-slide"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0, scale: 1.03, filter: 'blur(8px)' }}
-            transition={{ duration: 0.3 }}
-            className="fixed inset-0 z-50 flex flex-col justify-between bg-[#E5E7EB] p-8 text-slate-900 sm:p-12"
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            onClick={() => setIntroStep('teaser')}
+            role="button"
+            tabIndex={0}
+            aria-label="HR slide — click to continue"
+            className="fixed inset-0 z-50 flex cursor-pointer select-none flex-col justify-between bg-[#ECEEF2] p-8 text-slate-900 sm:p-14"
           >
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b-4 border-slate-700 pb-4 font-mono">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">
-                  CORPORATE HR COMPLIANCE · MANDATORY BRIEFING
-                </p>
-                <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-                  SLIDE 1 OF 84: WELLBEING POLICY #404-B
-                </h1>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowBoringHrSlide(false)}
-                className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-6 py-3 font-sans text-sm font-bold text-[#111318] shadow-lg transition-transform hover:scale-105 hover:bg-amber-300"
-              >
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                Ditch the Slides → Tell André’s Story
-              </button>
+            {/* Dry Corporate HR Header */}
+            <div className="border-b-2 border-slate-300 pb-5">
+              <p className="font-mono text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+                Human Resources · Employee Wellbeing Initiative
+              </p>
+              <h1 className="mt-2 font-sans text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+                Mental Health at Work: Key Global Figures
+              </h1>
             </div>
 
-            <div className="mx-auto my-auto grid w-full max-w-5xl grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
-              <div className="space-y-6 rounded-xl border-2 border-slate-400 bg-white p-8 font-mono text-sm text-slate-700 shadow-inner lg:col-span-8">
-                <p className="bg-slate-200 px-3 py-2 font-bold text-slate-900">
-                  SECTION 1.1 — STATISTICAL SUMMARY (DO NOT FALL ASLEEP):
+            {/* 3 Real Figures (WHO & ILO, 2022) — No QR code, no room code, no invented stats */}
+            <div className="mx-auto my-auto grid w-full max-w-5xl grid-cols-1 gap-6 py-8 md:grid-cols-3">
+              <div className="flex flex-col justify-between rounded-xl border border-slate-300 bg-white p-7 shadow-sm">
+                <p className="font-mono text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
+                  12 billion
                 </p>
-                <ul className="list-disc space-y-3 pl-5">
-                  <li>
-                    <strong>68.4% of employees</strong> report elevated stress after 6:00 PM.
-                  </li>
-                  <li>
-                    Company Policies 404-A/B/C are stored in{' '}
-                    <code className="bg-slate-100 px-1.5 py-0.5">\HR\Compliance\Unread_PDFs</code>.
-                  </li>
-                  <li>
-                    <strong>Actual Policy Usage: 2.1%</strong> (Everyone else forgot this slide in 4
-                    minutes).
-                  </li>
-                </ul>
-
-                <div className="grid grid-cols-3 gap-4 border-t border-slate-300 pt-5 text-center">
-                  <div className="rounded-lg bg-slate-100 p-3">
-                    <p className="text-xs uppercase text-slate-500">Slides Left</p>
-                    <p className="mt-1 text-3xl font-bold text-slate-800">83</p>
-                  </div>
-                  <div className="rounded-lg bg-slate-100 p-3">
-                    <p className="text-xs uppercase text-slate-500">Class Awake</p>
-                    <p className="mt-1 text-3xl font-bold text-rose-600">12%</p>
-                  </div>
-                  <div className="rounded-lg bg-slate-100 p-3">
-                    <p className="text-xs uppercase text-slate-500">Remembered</p>
-                    <p className="mt-1 text-3xl font-bold text-slate-800">0%</p>
-                  </div>
-                </div>
+                <p className="mt-4 text-base leading-relaxed text-slate-700">
+                  12 billion workdays are lost every year to depression and anxiety
+                </p>
               </div>
 
-              <div className="flex flex-col items-center justify-center rounded-2xl bg-[#111318] p-6 text-center text-white shadow-xl lg:col-span-4">
-                <p className="text-xs font-semibold text-amber-400">Scan to Join Live</p>
-                <div className="my-4 rounded-xl bg-white p-3.5">
-                  <QRCodeSVG
-                    value={joinUrl}
-                    size={170}
-                    level="M"
-                    bgColor="#FFFFFF"
-                    fgColor="#111318"
-                  />
-                </div>
-                <p className="font-mono text-2xl font-bold tracking-[0.2em] text-amber-300">
-                  {roomCode}
+              <div className="flex flex-col justify-between rounded-xl border border-slate-300 bg-white p-7 shadow-sm">
+                <p className="font-mono text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
+                  US$ 1 trillion
+                </p>
+                <p className="mt-4 text-base leading-relaxed text-slate-700">
+                  This costs the world economy almost US$ 1 trillion
+                </p>
+              </div>
+
+              <div className="flex flex-col justify-between rounded-xl border border-slate-300 bg-white p-7 shadow-sm">
+                <p className="font-mono text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
+                  15%
+                </p>
+                <p className="mt-4 text-base leading-relaxed text-slate-700">
+                  15% of working-age adults had a mental disorder in 2019
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-400 pt-3 font-mono text-xs text-slate-500">
-              <span>CONFIDENTIAL · HUMAN RESOURCES</span>
-              <span>PAGE 1 OF 84</span>
+            {/* Source Line */}
+            <div className="flex items-center justify-between border-t border-slate-300 pt-4 font-sans text-xs text-slate-500">
+              <span>Source: WHO &amp; ILO, 2022</span>
+              <span className="font-mono text-[11px] text-slate-400">Click to continue</span>
             </div>
+          </motion.div>
+        )}
+
+        {introStep === 'teaser' && (
+          <motion.div
+            key="intro-teaser-screen"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+            onClick={() => setIntroStep('none')}
+            role="button"
+            tabIndex={0}
+            aria-label="Transition screen — click to open the QR lobby"
+            className="fixed inset-0 z-50 flex cursor-pointer select-none items-center justify-center bg-[#0B0D11] px-8 text-center"
+          >
+            <motion.h1
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              className="font-display text-4xl font-semibold tracking-tight text-[#F4F4F0] sm:text-6xl md:text-7xl"
+            >
+              Today, we’re testing you.
+            </motion.h1>
           </motion.div>
         )}
       </AnimatePresence>
@@ -208,7 +225,7 @@ export function WorkshopLobby({
               </span>
               <button
                 type="button"
-                onClick={() => setShowBoringHrSlide(true)}
+                onClick={() => setIntroStep('hr')}
                 className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-amber-400/40 hover:text-white"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
@@ -221,9 +238,9 @@ export function WorkshopLobby({
             </h1>
 
             <p className="max-w-lg text-lg leading-relaxed text-slate-300">
-              Your phone decides what André does. Help him win the{' '}
-              <span className="font-semibold text-amber-300">Promotion</span> without letting{' '}
-              <span className="font-semibold text-rose-300">Stress</span> break him.
+              André, 28, wants a promotion to Senior Analyst. For three months he has worked from 8
+              AM to 11 PM, and he is showing the first signs of burnout: bad sleep, headaches,
+              forgetting things.
             </p>
           </div>
 

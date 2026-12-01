@@ -5,7 +5,6 @@ import { useWorkshopRoom } from './hooks/useWorkshopRoom';
 import { AudienceView } from './components/AudienceView';
 import { WorkshopLobby } from './components/WorkshopLobby';
 import { LiveWorkshopStage } from './components/LiveWorkshopStage';
-import { cinemaSoundtrack, playSoftClick, stopNarrator } from './utils/sound';
 
 function getInitialJoinCode(): string | null {
   if (typeof window === 'undefined') return null;
@@ -27,8 +26,6 @@ export default function App() {
     }
   });
 
-  const [muted, setMuted] = useState<boolean>(false);
-  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(false);
   const [qrModalOpen, setQrModalOpen] = useState<boolean>(false);
 
   // Create a fresh workshop room for the presenter if one isn't active yet
@@ -48,7 +45,6 @@ export default function App() {
         }
       })
       .catch(() => {
-        // Fallback code if network hiccups briefly before WS connects
         if (!cancelled) {
           setHostRoomCode('WORK');
         }
@@ -63,14 +59,6 @@ export default function App() {
     isAudienceMode ? null : hostRoomCode,
     'host',
   );
-
-  // Stop ambient movie score when returning to lobby
-  useEffect(() => {
-    if (!room || room.phase === 'lobby') {
-      cinemaSoundtrack.stop();
-      stopNarrator();
-    }
-  }, [room]);
 
   // Audience Phone Mode (opened by scanning QR code)
   if (isAudienceMode) {
@@ -101,19 +89,21 @@ export default function App() {
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-8 px-6 lg:px-8">
           <button
             type="button"
-            onClick={() => {
-              playSoftClick(muted);
-              send({ type: 'host:restart', toLobby: true });
-            }}
+            onClick={() => send({ type: 'host:restart', toLobby: true })}
             className="font-display text-lg font-semibold tracking-tight text-[#F4F4F0] transition-colors hover:text-amber-300 whitespace-nowrap shrink-0"
           >
             Ready to Clock In?
           </button>
 
           <div className="hidden items-center gap-3 text-xs text-slate-300 sm:flex">
-            <span className="font-mono font-semibold text-amber-300 tabular-nums">
+            <button
+              type="button"
+              onClick={() => setQrModalOpen(true)}
+              title="Show room QR code"
+              className="font-mono font-semibold text-amber-300 tabular-nums transition-colors hover:text-amber-200"
+            >
               Room {activeCode}
-            </span>
+            </button>
             <span aria-hidden="true" className="text-slate-600">
               ·
             </span>
@@ -132,10 +122,7 @@ export default function App() {
             {room && room.phase !== 'lobby' ? (
               <button
                 type="button"
-                onClick={() => {
-                  playSoftClick(muted);
-                  send({ type: 'host:restart', toLobby: true });
-                }}
+                onClick={() => send({ type: 'host:restart', toLobby: true })}
                 className="rounded-lg border border-white/15 bg-[#171A21] px-4 py-2 text-xs font-semibold text-[#F4F4F0] transition-colors hover:bg-[#222733] whitespace-nowrap shrink-0"
               >
                 QR Lobby
@@ -143,10 +130,7 @@ export default function App() {
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  playSoftClick(muted);
-                  send({ type: 'host:start' });
-                }}
+                onClick={() => send({ type: 'host:start' })}
                 disabled={!room}
                 className="rounded-lg bg-amber-400 px-4 py-2 text-xs font-semibold text-[#111318] transition-colors hover:bg-amber-300 disabled:opacity-50 whitespace-nowrap shrink-0"
               >
@@ -170,10 +154,7 @@ export default function App() {
             audienceCount={room.audienceCount}
             participants={room.participants}
             joinUrl={joinUrl}
-            onStartWorkshop={() => {
-              playSoftClick(muted);
-              send({ type: 'host:start' });
-            }}
+            onStartWorkshop={() => send({ type: 'host:start' })}
             onOpenPhonePreview={() => {
               setJoinCode(room.roomCode);
               setIsAudienceMode(true);
@@ -182,17 +163,11 @@ export default function App() {
         ) : (
           <LiveWorkshopStage
             room={room}
-            muted={muted}
-            voiceEnabled={voiceEnabled}
-            onToggleMute={() => setMuted((m) => !m)}
-            onToggleVoice={() => setVoiceEnabled((v) => !v)}
-            onOpenVoting={() => send({ type: 'host:open_voting', durationSec: 10 })}
-            onExtendVoting={() => send({ type: 'host:extend_voting', extraSec: 10 })}
+            onOpenVoting={() => send({ type: 'host:open_voting', durationSec: 20 })}
             onCloseVoting={(fallbackChoice) => send({ type: 'host:close_voting', fallbackChoice })}
             onManualChoose={(choiceId) => send({ type: 'host:manual_choose', choiceId })}
             onNextScene={() => send({ type: 'host:next_scene' })}
             onRestart={(toLobby) => send({ type: 'host:restart', toLobby })}
-            onShowQrModal={() => setQrModalOpen(true)}
           />
         )}
       </main>

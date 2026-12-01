@@ -21,14 +21,15 @@ function DeltaBadge({ value, invertGood = false }: { value?: number; invertGood?
   const sign = value > 0 ? '+' : '';
   return (
     <span
-      className={`ml-1.5 rounded px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+      style={{ fontSize: 'clamp(0.9rem, 2.1vh, 1.45rem)' }}
+      className={`ml-2 inline-flex items-center rounded-lg px-2 py-0.5 font-mono font-extrabold leading-none tabular-nums shadow-md ${
         isPositiveOutcome
-          ? 'bg-emerald-500/20 text-emerald-300'
-          : 'bg-rose-500/20 text-rose-300'
+          ? 'bg-emerald-500 text-[#0B0D11]'
+          : 'bg-rose-500 text-white'
       }`}
     >
       {sign}
-      {value}%
+      {value}
     </span>
   );
 }
@@ -39,24 +40,36 @@ export function WellBeingHUD({ stats, deltas }: WellBeingHUDProps) {
 
   return (
     <div
-      className="grid grid-cols-1 gap-3 rounded-2xl border border-white/10 bg-[#171A21]/90 p-3 shadow-md backdrop-blur-md sm:grid-cols-2 sm:gap-4"
+      className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 px-2 py-1 sm:grid-cols-2 sm:gap-10"
       aria-label="André's live meters"
     >
       {/* 1. Stress */}
-      <div className="flex flex-col justify-between gap-2 rounded-xl bg-[#111318]/70 px-4 py-2.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
-            <Flame className="h-3.5 w-3.5 text-rose-400" aria-hidden="true" />
+      <div className="flex flex-col justify-between gap-1.5">
+        <div className="flex min-h-[clamp(1.6rem,3.2vh,2.2rem)] items-center justify-between gap-3">
+          <span
+            style={{ fontSize: 'clamp(0.95rem, 2.2vh, 1.5rem)' }}
+            className="inline-flex items-center gap-2 font-bold leading-none text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"
+          >
+            <Flame
+              className="h-[1.05em] w-[1.05em] shrink-0 text-rose-400 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+              aria-hidden="true"
+            />
             Stress
           </span>
           <div className="flex items-center">
-            <span className="font-mono text-sm font-bold text-white tabular-nums">
+            <span
+              style={{ fontSize: 'clamp(1.05rem, 2.5vh, 1.7rem)' }}
+              className="font-mono font-extrabold leading-none text-white tabular-nums drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"
+            >
               {stats.stress}%
             </span>
             <DeltaBadge value={deltas?.stress} invertGood={true} />
           </div>
         </div>
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+        <div
+          style={{ height: 'clamp(10px, 1.25vh, 14px)' }}
+          className="w-full overflow-hidden rounded-full bg-white/25 shadow-[0_2px_10px_rgba(0,0,0,0.7)]"
+        >
           <div
             className={`h-full rounded-full transition-all duration-500 ${stressInfo.barClass}`}
             style={{ width: `${stats.stress}%` }}
@@ -65,20 +78,32 @@ export function WellBeingHUD({ stats, deltas }: WellBeingHUDProps) {
       </div>
 
       {/* 2. Promotion chances */}
-      <div className="flex flex-col justify-between gap-2 rounded-xl bg-[#111318]/70 px-4 py-2.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
-            <TrendingUp className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
-            Promotion chances
+      <div className="flex flex-col justify-between gap-1.5">
+        <div className="flex min-h-[clamp(1.6rem,3.2vh,2.2rem)] items-center justify-between gap-3">
+          <span
+            style={{ fontSize: 'clamp(0.95rem, 2.2vh, 1.5rem)' }}
+            className="inline-flex items-center gap-2 font-bold leading-none text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"
+          >
+            <TrendingUp
+              className="h-[1.05em] w-[1.05em] shrink-0 text-amber-300 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+              aria-hidden="true"
+            />
+            Promotion
           </span>
           <div className="flex items-center">
-            <span className="font-mono text-sm font-bold text-white tabular-nums">
+            <span
+              style={{ fontSize: 'clamp(1.05rem, 2.5vh, 1.7rem)' }}
+              className="font-mono font-extrabold leading-none text-white tabular-nums drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"
+            >
               {stats.promotion}%
             </span>
             <DeltaBadge value={deltas?.promotion} invertGood={false} />
           </div>
         </div>
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+        <div
+          style={{ height: 'clamp(10px, 1.25vh, 14px)' }}
+          className="w-full overflow-hidden rounded-full bg-white/25 shadow-[0_2px_10px_rgba(0,0,0,0.7)]"
+        >
           <div
             className={`h-full rounded-full transition-all duration-500 ${promoInfo.barClass}`}
             style={{ width: `${stats.promotion}%` }}

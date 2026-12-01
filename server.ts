@@ -31,7 +31,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const DEFAULT_VOTING_SECONDS = 10;
+const DEFAULT_VOTING_SECONDS = 20;
 
 interface ClientMeta {
   ws: WebSocket;
@@ -282,16 +282,21 @@ function resolveVotingByMajority(
   }
 }
 
-function openVoting(room: WorkshopRoom): void {
+function openVoting(room: WorkshopRoom, durationSec = DEFAULT_VOTING_SECONDS): void {
   const node = STORY_NODES[room.currentNodeId];
   if (!node || node.type !== 'scene') return;
 
   clearVoteTimer(room);
+  const safeDuration = Math.max(5, Math.min(60, Math.round(durationSec)));
   room.votes.clear();
   room.lastResolution = null;
   room.phase = 'voting';
-  room.votingDurationSec = 0;
-  room.votingEndsAt = null;
+  room.votingDurationSec = safeDuration;
+  room.votingEndsAt = Date.now() + safeDuration * 1000;
+
+  room.voteTimer = setTimeout(() => {
+    resolveVotingByMajority(room, undefined, true);
+  }, safeDuration * 1000);
 
   broadcastRoom(room);
 }
@@ -404,7 +409,7 @@ function handleClientMessage(client: ClientMeta, raw: string): void {
     }
     case 'host:open_voting': {
       if (room.phase === 'watching') {
-        openVoting(room);
+        openVoting(room, msg.durationSec ?? DEFAULT_VOTING_SECONDS);
       }
       break;
     }
