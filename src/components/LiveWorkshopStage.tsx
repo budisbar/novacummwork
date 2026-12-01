@@ -17,7 +17,6 @@ import {
   FINAL_REVEAL_SOURCES,
   FINAL_REVEAL_TAKEAWAY,
   STORY_NODES,
-  StoryEnding,
   StoryScene,
 } from '../data/storyData';
 import { getAvatarById } from '../data/avatars';
@@ -37,32 +36,6 @@ interface LiveWorkshopStageProps {
   onBackToEnding: () => void;
   onRestart: (toLobby?: boolean) => void;
 }
-
-const VERDICT_ACCENTS: Record<
-  StoryEnding['outcomeKey'],
-  { labelClass: string; borderClass: string; bgClass: string }
-> = {
-  fired: {
-    labelClass: 'text-rose-300',
-    borderClass: 'border-rose-400/55',
-    bgClass: 'bg-rose-500/20',
-  },
-  recovered: {
-    labelClass: 'text-sky-300',
-    borderClass: 'border-sky-400/55',
-    bgClass: 'bg-sky-500/20',
-  },
-  promoted: {
-    labelClass: 'text-emerald-300',
-    borderClass: 'border-emerald-400/55',
-    bgClass: 'bg-emerald-500/20',
-  },
-  warning: {
-    labelClass: 'text-amber-300',
-    borderClass: 'border-amber-400/55',
-    bgClass: 'bg-amber-500/20',
-  },
-};
 
 export function LiveWorkshopStage({
   room,
@@ -194,7 +167,6 @@ export function LiveWorkshopStage({
 
   // ENDING VIEW (Conclusion Image + Final Question Vote -> Results -> Green Answer Reveal, Uninterrupted Fullscreen!)
   if (node.type === 'ending') {
-    const accent = VERDICT_ACCENTS[node.outcomeKey];
     const stage = room.finalQuestionStage || 'hidden';
     const isFinalQuestionOpen = stage !== 'hidden';
     const isFinalVoting = stage === 'voting';
@@ -322,24 +294,12 @@ export function LiveWorkshopStage({
               </div>
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch">
-                <div
-                  className={`flex items-center rounded-2xl border-2 px-5 py-4 backdrop-blur-md lg:col-span-5 ${accent.borderClass} ${accent.bgClass}`}
-                >
+                <div className="flex items-center rounded-2xl border border-white/25 bg-[#0B0D11]/85 px-6 py-5 backdrop-blur-md lg:col-span-9">
                   <p
-                    style={{ fontSize: 'clamp(1.15rem, 2.9vh, 2.05rem)' }}
+                    style={{ fontSize: 'clamp(1.25rem, 3.2vh, 2.3rem)' }}
                     className="font-bold leading-snug text-white"
                   >
-                    <span className={`${accent.labelClass} mr-2`}>Lesson:</span>
-                    {node.takeaway}
-                  </p>
-                </div>
-
-                <div className="flex items-center rounded-2xl border border-white/25 bg-[#0B0D11]/85 px-5 py-4 backdrop-blur-md lg:col-span-4">
-                  <p
-                    style={{ fontSize: 'clamp(1.15rem, 2.9vh, 2.05rem)' }}
-                    className="font-bold leading-snug text-white"
-                  >
-                    <span className="mr-2 text-amber-300">Question:</span>
+                    <span className="mr-2.5 text-amber-300">Question:</span>
                     {node.classQuestion}
                   </p>
                 </div>
@@ -409,7 +369,7 @@ export function LiveWorkshopStage({
               )}
 
               {/* 3 Big Readable Option Cards Side by Side */}
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+              <div className="grid grid-cols-1 items-stretch gap-5 md:grid-cols-3">
                 {FINAL_QUESTION_OPTIONS.map((option) => {
                   const count = room.finalVotes?.[option.id] ?? 0;
                   const pct =
@@ -424,7 +384,7 @@ export function LiveWorkshopStage({
                   return (
                     <div
                       key={option.id}
-                      className={`flex flex-col justify-between gap-4 rounded-3xl border-2 p-5 transition-all duration-300 sm:p-6 ${
+                      className={`flex h-full min-h-[220px] flex-col justify-between gap-4 rounded-3xl border-2 p-5 transition-all duration-300 sm:p-6 ${
                         isWinnerReveal
                           ? 'border-emerald-400 bg-emerald-500/20 shadow-2xl shadow-emerald-500/20'
                           : isDimmedReveal
@@ -479,13 +439,23 @@ export function LiveWorkshopStage({
                         </div>
                       </div>
 
-                      {/* Large Bold Option Text */}
-                      <p
-                        style={{ fontSize: 'clamp(1.15rem, min(3.25vh, 1.85vw), 2.25rem)' }}
-                        className="font-bold leading-[1.2] text-white"
-                      >
-                        {option.label}
-                      </p>
+                      {/* Large Bold Option Text (+ Reveal Subtext on Correct Answer Only) */}
+                      <div className="space-y-2">
+                        <p
+                          style={{ fontSize: 'clamp(1.3rem, min(3.6vh, 2.1vw), 2.5rem)' }}
+                          className="font-bold leading-[1.2] text-white"
+                        >
+                          {option.label}
+                        </p>
+                        {isWinnerReveal && option.revealSubtext && (
+                          <p
+                            style={{ fontSize: 'clamp(0.9rem, 2vh, 1.3rem)' }}
+                            className="font-medium leading-snug text-emerald-200/95"
+                          >
+                            {option.revealSubtext}
+                          </p>
+                        )}
+                      </div>
 
                       {/* Live Voter Avatars + Thick Progress Bar */}
                       <div className="space-y-2.5">
@@ -793,14 +763,6 @@ export function LiveWorkshopStage({
             >
               {winningChoice.consequenceTitle}
             </h2>
-
-            <p
-              style={{ fontSize: 'clamp(1.3rem, 3.3vh, 2.35rem)' }}
-              className="max-w-5xl font-semibold leading-snug text-white"
-            >
-              <span className="mr-2 font-bold text-amber-300">{winningChoice.insightLabel}:</span>
-              {winningChoice.insightText}
-            </p>
           </div>
 
           <button

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { BookOpen } from 'lucide-react';
 import type { SceneAtmosphere } from '../data/storyData';
@@ -29,25 +29,84 @@ export function CinemaPlayer({
   hudOverlay,
   decisionOverlay,
 }: CinemaPlayerProps) {
+  const [displayedImage, setDisplayedImage] = useState<string>(image);
+  const [previousImage, setPreviousImage] = useState<string | null>(null);
   const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
+
+  // Keep the previous scene image visible until the next image is 100% loaded & decoded, then cross-fade in.
+  useEffect(() => {
+    if (image === displayedImage) return;
+    let cancelled = false;
+
+    const loader = new Image();
+    loader.decoding = 'async';
+    loader.src = image;
+
+    const commit = () => {
+      if (cancelled) return;
+      setPreviousImage(displayedImage);
+      setDisplayedImage(image);
+      setBrokenSrc(null);
+    };
+
+    if (loader.complete && loader.naturalWidth > 0) {
+      commit();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    loader.onload = () => {
+      if (typeof loader.decode === 'function') {
+        loader.decode().then(commit, commit);
+      } else {
+        commit();
+      }
+    };
+    loader.onerror = () => {
+      if (!cancelled) setBrokenSrc(image);
+    };
+
+    return () => {
+      cancelled = true;
+    };
+  }, [image, displayedImage]);
+
   const isBroken = brokenSrc === image;
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">
-      {/* Scene Image with Very Slow Subtle Zoom */}
+      {/* Previous Image Layer (stays visible underneath during cross-fade so screen never flashes blank) */}
+      {previousImage && previousImage !== displayedImage && (
+        <div className="pointer-events-none absolute inset-0">
+          <img
+            src={previousImage}
+            alt=""
+            referrerPolicy="no-referrer"
+            className={`h-full w-full scale-[1.03] object-cover object-center transition-[filter] duration-500 ${
+              isDecisionHold ? 'brightness-[0.38] contrast-[1.08]' : 'brightness-90'
+            }`}
+          />
+        </div>
+      )}
+
+      {/* Active Decoded Scene Image with Smooth Cross-Fade & Very Slow Subtle Zoom */}
       <motion.div
-        key={sceneId}
-        initial={{ scale: 1 }}
-        animate={{ scale: 1.06 }}
-        transition={{ duration: 30, ease: 'linear' }}
+        key={displayedImage}
+        initial={{ opacity: previousImage ? 0 : 1, scale: 1 }}
+        animate={{ opacity: 1, scale: 1.06 }}
+        transition={{
+          opacity: { duration: 0.35, ease: 'easeOut' },
+          scale: { duration: 30, ease: 'linear' },
+        }}
         className="absolute inset-0 will-change-transform"
       >
         {!isBroken ? (
           <img
-            src={image}
+            src={displayedImage}
             alt={imageAlt}
             referrerPolicy="no-referrer"
-            onError={() => setBrokenSrc(image)}
+            onError={() => setBrokenSrc(displayedImage)}
             className={`h-full w-full object-cover object-center transition-[filter] duration-500 ${
               isDecisionHold ? 'brightness-[0.38] contrast-[1.08]' : 'brightness-90'
             }`}

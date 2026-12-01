@@ -70,6 +70,7 @@ export interface FinalQuestionOption {
   keyHint: '1' | '2' | '3';
   label: string;
   isCorrect: boolean;
+  revealSubtext?: string;
 }
 
 export const FINAL_QUESTION = 'Which of these helps the most against burnout?';
@@ -78,7 +79,7 @@ export const FINAL_QUESTION_OPTIONS: FinalQuestionOption[] = [
   {
     id: 'option1',
     keyHint: '1',
-    label: 'A meditation and wellbeing app for every employee',
+    label: 'A meditation app for everyone',
     isCorrect: false,
   },
   {
@@ -90,9 +91,10 @@ export const FINAL_QUESTION_OPTIONS: FinalQuestionOption[] = [
   {
     id: 'option3',
     keyHint: '3',
-    label:
-      'Fix the work itself: realistic workloads, no messages after 7 PM, and a weekly check-in with your manager',
+    label: 'Clear boundaries at work',
     isCorrect: true,
+    revealSubtext:
+      'Realistic workload · No messages after 7 PM · Weekly check-in with your manager',
   },
 ];
 
@@ -108,19 +110,18 @@ export const INITIAL_STATS: WellBeingStats = {
 };
 
 export const SCENE_IMAGES = {
-  intro: '/src/assets/images/scene_intro.jpg',
-  vote1: '/src/assets/images/scene_vote_1.jpg',
-  vote2a: '/src/assets/images/scene_vote_2a.jpg',
-  vote2b: '/src/assets/images/scene_vote_2b.jpg',
-  vote3a: '/src/assets/images/scene_vote_3a.jpg',
-  vote3b: '/src/assets/images/scene_vote_3b.jpg',
-  vote3c: '/src/assets/images/scene_vote_3c.jpg',
-  vote3d: '/src/assets/images/scene_vote_3d.jpg',
-  endingFired: '/src/assets/images/ending_fired.jpg',
-  endingRecovered: '/src/assets/images/ending_recovered.jpg',
-  // Temporary matching placeholder (same art style & characters) until ending_promoted.jpg is generated after quota reset:
-  endingPromoted: '/src/assets/images/scene_vote_2b.jpg',
-  endingWarning: '/src/assets/images/ending_warning.jpg',
+  intro: '/src/assets/images/scene_intro.webp',
+  vote1: '/src/assets/images/scene_vote_1.webp',
+  vote2a: '/src/assets/images/scene_vote_2a.webp',
+  vote2b: '/src/assets/images/scene_vote_2b.webp',
+  vote3a: '/src/assets/images/scene_vote_3a.webp',
+  vote3b: '/src/assets/images/scene_vote_3b.webp',
+  vote3c: '/src/assets/images/scene_vote_3c.webp',
+  vote3d: '/src/assets/images/scene_vote_3d.webp',
+  endingFired: '/src/assets/images/ending_fired.webp',
+  endingRecovered: '/src/assets/images/ending_recovered.webp',
+  endingPromoted: '/src/assets/images/ending_promoted.webp',
+  endingWarning: '/src/assets/images/ending_warning.webp',
 } as const;
 
 export const STORY_NODES: Record<string, StoryNode> = {

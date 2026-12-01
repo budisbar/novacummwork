@@ -548,6 +548,21 @@ async function startServer() {
     res.json({ roomCode: room.roomCode, state: buildSnapshot(room) });
   });
 
+  // Serve scene & ending images with long-term immutable caching in both dev & production
+  const imagesDir = IS_PROD
+    ? path.resolve(__dirname, 'dist/src/assets/images')
+    : path.resolve(__dirname, 'src/assets/images');
+  app.use(
+    '/src/assets/images',
+    express.static(imagesDir, {
+      immutable: true,
+      maxAge: '1y',
+      setHeaders: (res) => {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      },
+    }),
+  );
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -557,8 +572,28 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
+    // Built hashed JS/CSS assets get 1-year immutable caching
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        immutable: true,
+        maxAge: '1y',
+        setHeaders: (res) => {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        },
+      }),
+    );
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { X } from 'lucide-react';
+import { SCENE_IMAGES } from './data/storyData';
 import { useWorkshopRoom } from './hooks/useWorkshopRoom';
 import { AudienceView } from './components/AudienceView';
 import { WorkshopLobby } from './components/WorkshopLobby';
 import { LiveWorkshopStage } from './components/LiveWorkshopStage';
+
+// Keep decoded Image objects in memory for the presenter screen only (never used on phones)
+const presenterPreloadCache = new Map<string, HTMLImageElement>();
 
 function getInitialJoinCode(): string | null {
   if (typeof window === 'undefined') return null;
@@ -27,6 +31,23 @@ export default function App() {
   });
 
   const [qrModalOpen, setQrModalOpen] = useState<boolean>(false);
+
+  // Preload & decode ALL scene and ending images as soon as the presenter lobby opens.
+  // Phones (isAudienceMode === true) skip this completely so they never download large images.
+  useEffect(() => {
+    if (isAudienceMode) return;
+    const uniqueUrls = Array.from(new Set(Object.values(SCENE_IMAGES)));
+    for (const url of uniqueUrls) {
+      if (presenterPreloadCache.has(url)) continue;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => {});
+      }
+      presenterPreloadCache.set(url, img);
+    }
+  }, [isAudienceMode]);
 
   // Create a fresh workshop room for the presenter if one isn't active yet
   useEffect(() => {

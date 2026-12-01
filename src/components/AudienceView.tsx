@@ -451,13 +451,6 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
                   <h1 className="font-display text-xl font-semibold text-white">
                     {winningChoice.consequenceTitle}
                   </h1>
-
-                  <p className="rounded-xl bg-[#111318] p-3 text-xs text-slate-300">
-                    <span className="font-semibold text-amber-300">
-                      {winningChoice.insightLabel}:
-                    </span>{' '}
-                    {winningChoice.insightText}
-                  </p>
                 </>
               );
             })()}
@@ -516,7 +509,7 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
                         type="button"
                         disabled={!isVotingOpen}
                         onClick={() => castFinalVote(option.id)}
-                        className={`w-full rounded-2xl border-2 p-4 text-left transition-all ${
+                        className={`min-h-[82px] w-full rounded-2xl border-2 p-4 text-left transition-all ${
                           isWinnerReveal
                             ? 'border-emerald-400 bg-emerald-500/20'
                             : isReveal
@@ -546,6 +539,11 @@ export function AudienceView({ initialRoomCode, onExitToHost }: AudienceViewProp
                             <p className="text-sm font-semibold leading-snug text-white">
                               {option.label}
                             </p>
+                            {isWinnerReveal && option.revealSubtext && (
+                              <p className="pt-0.5 text-xs font-medium leading-snug text-emerald-200/95">
+                                {option.revealSubtext}
+                              </p>
+                            )}
                           </div>
 
                           <span
