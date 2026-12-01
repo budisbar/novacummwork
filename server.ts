@@ -31,7 +31,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const DEFAULT_VOTING_SECONDS = 60;
+const DEFAULT_VOTING_SECONDS = 25;
+const DEFAULT_FINAL_VOTING_SECONDS = 35;
 
 interface ClientMeta {
   ws: WebSocket;
@@ -92,7 +93,7 @@ function getOrCreateRoom(roomCode: string): WorkshopRoom {
       finalQuestionStage: 'hidden',
       finalVotes: new Map(),
       finalVotingEndsAt: null,
-      finalVotingDurationSec: DEFAULT_VOTING_SECONDS,
+      finalVotingDurationSec: DEFAULT_FINAL_VOTING_SECONDS,
       finalVoteTimer: null,
       avatars: new Map(),
       votingEndsAt: null,
@@ -326,7 +327,7 @@ function extendVoting(room: WorkshopRoom, extraSec = 10): void {
   broadcastRoom(room);
 }
 
-function openFinalVote(room: WorkshopRoom, durationSec = DEFAULT_VOTING_SECONDS): void {
+function openFinalVote(room: WorkshopRoom, durationSec = DEFAULT_FINAL_VOTING_SECONDS): void {
   if (room.phase !== 'ending') return;
   clearFinalVoteTimer(room);
   const safeDuration = Math.max(5, Math.min(120, Math.round(durationSec)));
@@ -487,7 +488,7 @@ function handleClientMessage(client: ClientMeta, raw: string): void {
       break;
     }
     case 'host:open_final_vote': {
-      openFinalVote(room, msg.durationSec ?? DEFAULT_VOTING_SECONDS);
+      openFinalVote(room, msg.durationSec ?? DEFAULT_FINAL_VOTING_SECONDS);
       break;
     }
     case 'host:close_final_vote': {
